@@ -1,0 +1,92 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String    @id @default(cuid())
+  clerkId       String    @unique
+  email         String    @unique
+  name          String?
+  imageUrl      String?
+  plan          Plan      @default(FREE)
+  generationsUsed Int     @default(0)
+  generationsReset DateTime @default(now())
+  stripeCustomerId String? @unique
+  stripeSubscriptionId String? @unique
+  stripePriceId     String?
+  stripeCurrentPeriodEnd DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  generations   Generation[]
+  brandKits     BrandKit[]
+  apiKeys       ApiKey[]
+}
+
+model Generation {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  prompt      String
+  negativePrompt String?
+  settings    Json     // stores: aspectRatio, numImages, guidanceScale, seed, etc.
+  inputImageUrl  String
+  outputImageUrls String[]
+  status      GenerationStatus @default(PENDING)
+  replicatePredictionId String?
+  errorMessage String?
+  creditsUsed Int      @default(1)
+  createdAt   DateTime @default(now())
+  completedAt DateTime?
+}
+
+model BrandKit {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String
+  colors      String[] // hex colors
+  logoUrl     String?
+  stylePreset String?  // "minimal", "lifestyle", "studio", "seasonal"
+  isDefault   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model ApiKey {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  keyHash   String   // bcrypt hash
+  keyPrefix String   // "sk_live_..." for display
+  name      String
+  lastUsedAt DateTime?
+  createdAt DateTime @default(now())
+  revokedAt DateTime?
+}
+
+model WebhookEvent {
+  id        String   @id @default(cuid())
+  type      String
+  payload   Json
+  processed Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+enum Plan {
+  FREE
+  PRO
+  BUSINESS
+  ENTERPRISE
+}
+
+enum GenerationStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}

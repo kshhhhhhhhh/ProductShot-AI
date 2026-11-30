@@ -1,0 +1,21 @@
+import { SignUp } from "@clerk/nextjs"
+
+export default function SignUpPage() {
+  return (
+    <SignUp
+      routing="path"
+      path="/sign-up"
+      signInUrl="/sign-in"
+      redirectUrl="/dashboard"
+      appearance={{
+        elements: {
+          formButtonPrimary: "bg-primary hover:bg-primary/90 text-primary-foreground",
+          card: "shadow-lg",
+        },
+        variables: {
+          colorPrimary: "#3b82f6",
+        },
+      }}
+    />
+  )
+}

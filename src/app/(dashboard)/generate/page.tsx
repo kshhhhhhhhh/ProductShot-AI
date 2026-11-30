@@ -1,0 +1,428 @@
+"use client"
+
+import { useState, useCallback } from "react"
+import { useDropzone } from "react-dropzone"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Progress } from "@/components/ui/progress"
+import { toast } from "@/hooks/use-toast"
+import { Image, Sparkles, Loader2, X, Plus, Minus, Download, Copy } from "lucide-react"
+import { BACKGROUND_STYLES } from "@/lib/replicate"
+
+interface GenerationSettings {
+  prompt: string
+  negativePrompt: string
+  backgroundStyle: string
+  aspectRatio: "1:1" | "3:4" | "4:3" | "9:16" | "16:9"
+  numImages: number
+  guidanceScale: number
+  numInferenceSteps: number
+  seed: number
+}
+
+const defaultSettings: GenerationSettings = {
+  prompt: "",
+  negativePrompt: "blurry, low quality, distorted, deformed, ugly, bad anatomy, extra limbs, watermark, text, logo",
+  backgroundStyle: "studio",
+  aspectRatio: "1:1",
+  numImages: 4,
+  guidanceScale: 7.5,
+  numInferenceSteps: 30,
+  seed: -1,
+}
+
+export default function GeneratePage() {
+  const [image, setImage] = useState<File | null>(null)
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null)
+  const [settings, setSettings] = useState<GenerationSettings>(defaultSettings)
+  const [isGenerating, setIsGenerating] = useState(false)
+  const [generationId, setGenerationId] = useState<string | null>(null)
+  const [progress, setProgress] = useState(0)
+  const [results, setResults] = useState<string[]>([])
+  const [currentResultIndex, setCurrentResultIndex] = useState(0)
+
+  const onDrop = useCallback((acceptedFiles: File[]) => {
+    const file = acceptedFiles[0]
+    if (file) {
+      setImage(file)
+      setPreviewUrl(URL.createObjectURL(file))
+    }
+  }, [])
+
+  const { getRootProps, getInputProps, isDragActive } = useDropzone({
+    onDrop,
+    accept: { "image/*": [".jpeg", ".jpg", ".png", ".webp"] },
+    maxFiles: 1,
+  })
+
+  const handleGenerate = async () => {
+    if (!image) {
+      toast({ title: "Error", description: "Please upload an image first", variant: "destructive" })
+      return
+    }
+
+    setIsGenerating(true)
+    setProgress(0)
+    setResults([])
+
+    try {
+      const formData = new FormData()
+      formData.append("image", image)
+      formData.append("settings", JSON.stringify(settings))
+
+      const response = await fetch("/api/generate", {
+        method: "POST",
+        body: formData,
+      })
+
+      const data = await response.json()
+
+      if (!response.ok) {
+        throw new Error(data.error || "Generation failed")
+      }
+
+      setGenerationId(data.generationId)
+      pollForResults(data.generationId)
+    } catch (error) {
+      setIsGenerating(false)
+      toast({
+        title: "Generation failed",
+        description: error instanceof Error ? error.message : "Something went wrong",
+        variant: "destructive",
+      })
+    }
+  }
+
+  const pollForResults = async (id: string) => {
+    const maxAttempts = 40
+    let attempts = 0
+
+    while (attempts < maxAttempts) {
+      await new Promise(resolve => setTimeout(resolve, 3000))
+      attempts++
+
+      try {
+        const response = await fetch(`/api/generate/${id}`)
+        const data = await response.json()
+
+        if (data.status === "COMPLETED") {
+          setResults(data.outputImageUrls)
+          setCurrentResultIndex(0)
+          setIsGenerating(false)
+          setProgress(100)
+          toast({ title: "Success!", description: "Your images are ready" })
+          return
+        }
+
+        if (data.status === "FAILED") {
+          throw new Error(data.errorMessage || "Generation failed")
+        }
+
+        setProgress(Math.min(90, attempts * 2.5))
+      } catch (error) {
+        setIsGenerating(false)
+        toast({
+          title: "Generation failed",
+          description: error instanceof Error ? error.message : "Something went wrong",
+          variant: "destructive",
+        })
+        return
+      }
+    }
+
+    setIsGenerating(false)
+    toast({ title: "Timeout", description: "Generation is taking longer than expected", variant: "destructive" })
+  }
+
+  const handleDownload = (url: string) => {
+    const a = document.createElement("a")
+    a.href = url
+    a.download = `productshot-${Date.now()}.png`
+    a.click()
+  }
+
+  const handleCopy = async (url: string) => {
+    try {
+      await navigator.clipboard.writeText(url)
+      toast({ title: "Copied!", description: "Image URL copied to clipboard" })
+    } catch {
+      toast({ title: "Failed", description: "Could not copy to clipboard", variant: "destructive" })
+    }
+  }
+
+  return (
+    <div className="max-w-6xl mx-auto space-y-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-3xl font-bold">Generate Product Photos</h1>
+          <p className="text-muted-foreground">Upload a product image and let AI create professional variations</p>
+        </div>
+        <div className="flex items-center gap-4">
+          <span className="text-sm text-muted-foreground">
+            {settings.numImages} images × {settings.numImages} credits
+          </span>
+        </div>
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-3">
+        <div className="lg:col-span-2 space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>Upload Product Image</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div {...getRootProps()} className={`
+                relative border-2 rounded-xl p-8 text-center transition-colors cursor-pointer
+                ${isDragActive ? "border-primary bg-primary/5" : "border-dashed border-muted-foreground/25 hover:border-primary/50"}
+              `}>
+                <input {...getInputProps()} />
+                {previewUrl ? (
+                  <div className="relative max-w-md mx-auto">
+                    <img
+                      src={previewUrl}
+                      alt="Preview"
+                      className="w-full h-auto rounded-lg shadow-lg"
+                    />
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="absolute top-2 right-2 text-destructive hover:bg-destructive/10"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        setImage(null)
+                        setPreviewUrl(null)
+                      }}
+                    >
+                      <X className="h-4 w-4" />
+                    </Button>
+                  </div>
+                ) : (
+                  <div>
+                    <Image className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
+                    <p className="text-lg font-medium">Drag & drop your product image</p>
+                    <p className="text-sm text-muted-foreground mt-1">or click to browse (JPG, PNG, WebP up to 4MB)</p>
+                  </div>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Background Style</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                {BACKGROUND_STYLES.map((style) => (
+                  <button
+                    key={style.id}
+                    onClick={() => setSettings(prev => ({ ...prev, backgroundStyle: style.id }))}
+                    className={`
+                      relative aspect-square rounded-lg border-2 overflow-hidden transition-all
+                      ${settings.backgroundStyle === style.id
+                        ? "border-primary ring-2 ring-primary ring-offset-2"
+                        : "border-muted-foreground/25 hover:border-primary/50"
+                      }
+                    `}
+                  >
+                    <div className="absolute inset-0 bg-gradient-to-br from-primary/10 to-secondary/10 flex items-center justify-center">
+                      <span className="text-center px-2 text-sm font-medium">{style.name}</span>
+                    </div>
+                    {settings.backgroundStyle === style.id && (
+                      <Sparkles className="absolute top-1 right-1 h-4 w-4 text-primary" />
+                    )}
+                  </button>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Custom Prompt (Optional)</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div>
+                <Label htmlFor="prompt">Positive Prompt</Label>
+                <textarea
+                  id="prompt"
+                  className="mt-1 w-full min-h-[100px] rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                  placeholder="Describe the ideal background, lighting, atmosphere..."
+                  value={settings.prompt}
+                  onChange={(e) => setSettings(prev => ({ ...prev, prompt: e.target.value }))}
+                />
+              </div>
+              <div>
+                <Label htmlFor="negativePrompt">Negative Prompt</Label>
+                <textarea
+                  id="negativePrompt"
+                  className="mt-1 w-full min-h-[80px] rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                  placeholder="What to avoid..."
+                  value={settings.negativePrompt}
+                  onChange={(e) => setSettings(prev => ({ ...prev, negativePrompt: e.target.value }))}
+                />
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        <div className="space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>Settings</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div>
+                <Label>Aspect Ratio</Label>
+                <Select value={settings.aspectRatio} onValueChange={(v) => setSettings(prev => ({ ...prev, aspectRatio: v as any }))}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="1:1">Square (1:1)</SelectItem>
+                    <SelectItem value="3:4">Portrait (3:4)</SelectItem>
+                    <SelectItem value="4:3">Landscape (4:3)</SelectItem>
+                    <SelectItem value="9:16">Reels/Stories (9:16)</SelectItem>
+                    <SelectItem value="16:9">Wide (16:9)</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div>
+                <Label>Number of Images</Label>
+                <Select value={settings.numImages.toString()} onValueChange={(v) => setSettings(prev => ({ ...prev, numImages: parseInt(v) }))}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {[1, 2, 3, 4, 6, 8, 10, 12, 16, 20].map(n => (
+                      <SelectItem key={n} value={n.toString()}>{n} images</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div>
+                <Label>Guidance Scale: {settings.guidanceScale}</Label>
+                <input
+                  type="range"
+                  min="1"
+                  max="20"
+                  step="0.5"
+                  value={settings.guidanceScale}
+                  onChange={(e) => setSettings(prev => ({ ...prev, guidanceScale: parseFloat(e.target.value) }))}
+                  className="w-full h-2 bg-muted rounded-lg appearance-none accent-primary"
+                />
+              </div>
+
+              <div>
+                <Label>Inference Steps: {settings.numInferenceSteps}</Label>
+                <input
+                  type="range"
+                  min="10"
+                  max="50"
+                  step="5"
+                  value={settings.numInferenceSteps}
+                  onChange={(e) => setSettings(prev => ({ ...prev, numInferenceSteps: parseInt(e.target.value) }))}
+                  className="w-full h-2 bg-muted rounded-lg appearance-none accent-primary"
+                />
+              </div>
+
+              <div>
+                <Label>Seed (optional, -1 for random)</Label>
+                <Input
+                  type="number"
+                  value={settings.seed}
+                  onChange={(e) => setSettings(prev => ({ ...prev, seed: parseInt(e.target.value) || -1 }))}
+                />
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card className="bg-primary text-primary-foreground">
+            <CardContent className="pt-6">
+              <Button
+                onClick={handleGenerate}
+                disabled={isGenerating || !image}
+                className="w-full py-4 text-lg"
+                size="lg"
+              >
+                {isGenerating ? (
+                  <>
+                    <Loader2 className="mr-2 h-5 w-5 animate-spin" />
+                    Generating... {progress}%
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="mr-2 h-5 w-5" />
+                    Generate {settings.numImages} Images
+                  </>
+                )}
+              </Button>
+              <p className="text-center text-sm text-primary-foreground/70 mt-3">
+                Estimated time: ~{settings.numImages * 5}-{settings.numImages * 8} seconds
+              </p>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+
+      {results.length > 0 && (
+        <Card>
+          <CardHeader>
+            <div className="flex items-center justify-between">
+              <CardTitle>Generated Results</CardTitle>
+              <div className="flex items-center gap-2">
+                <Button variant="outline" size="sm" onClick={() => setCurrentResultIndex(prev => Math.max(0, prev - 1))} disabled={currentResultIndex === 0}>
+                  <span className="h-4 w-4">‹</span>
+                </Button>
+                <span className="text-sm font-medium w-20 text-center">
+                  {currentResultIndex + 1} / {results.length}
+                </span>
+                <Button variant="outline" size="sm" onClick={() => setCurrentResultIndex(prev => Math.min(results.length - 1, prev + 1))} disabled={currentResultIndex === results.length - 1}>
+                  <span className="h-4 w-4">›</span>
+                </Button>
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="relative aspect-square max-w-2xl mx-auto rounded-xl overflow-hidden bg-muted">
+              <img
+                src={results[currentResultIndex]}
+                alt={`Result ${currentResultIndex + 1}`}
+                className="w-full h-full object-cover"
+              />
+              <div className="absolute bottom-4 left-4 right-4 flex justify-between">
+                <Button variant="default" size="icon" onClick={() => handleDownload(results[currentResultIndex])}>
+                  <Download className="h-4 w-4" />
+                </Button>
+                <Button variant="default" size="icon" onClick={() => handleCopy(results[currentResultIndex])}>
+                  <Copy className="h-4 w-4" />
+                </Button>
+              </div>
+            </div>
+            <div className="mt-4 flex justify-center gap-2">
+              {results.map((_, index) => (
+                <button
+                  key={index}
+                  onClick={() => setCurrentResultIndex(index)}
+                  className={`
+                    w-2 h-2 rounded-full transition-all
+                    ${index === currentResultIndex
+                      ? "bg-primary w-6"
+                      : "bg-muted-foreground/30 hover:bg-muted-foreground/50"
+                    }
+                  `}
+                />
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  )
+}

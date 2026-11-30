@@ -1,0 +1,118 @@
+"use client"
+
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
+import { Check, X } from "lucide-react"
+import { PLAN_CONFIG, type PlanType } from "@/lib/stripe"
+
+const plans: PlanType[] = ["FREE", "PRO", "BUSINESS"]
+
+export function Pricing() {
+  return (
+    <section className="py-20 lg:py-32">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-3xl text-center mb-16">
+          <h2 className="text-3xl sm:text-4xl font-bold tracking-tight">
+            Simple, transparent{" "}
+            <span className="text-primary">pricing</span>
+          </h2>
+          <p className="mt-4 text-lg text-muted-foreground">
+            Start free. Upgrade when you're ready. No hidden fees.
+          </p>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-5xl mx-auto">
+          {plans.map((plan) => {
+            const config = PLAN_CONFIG[plan as PlanType]
+            const isFree = plan === "FREE"
+            const isPro = plan === "PRO"
+            const priceMonthly = isFree ? 0 : (config as any).priceMonthly || 0
+            const priceAnnual = isFree ? 0 : (config as any).priceAnnual || 0
+
+            return (
+              <Card key={plan} className={`relative ${isPro ? "border-primary shadow-lg" : ""}`}>
+                {isPro && (
+                  <div className="absolute -top-3 left-1/2 -translate-x-1/2">
+                    <span className="bg-primary text-primary-foreground text-xs font-medium px-3 py-1 rounded-full">
+                      Most Popular
+                    </span>
+                  </div>
+                )}
+                <CardHeader className="text-center">
+                  <CardTitle>{config.name}</CardTitle>
+                  <CardDescription>
+                    {isFree
+                      ? "Perfect for trying it out"
+                      : `Ideal for ${plan === "PRO" ? "growing brands" : "high-volume sellers"}`
+                    }
+                  </CardDescription>
+                  <div className="mt-4">
+                    <span className="text-4xl font-bold">
+                      {isFree ? "Free" : `$${priceMonthly}`}
+                    </span>
+                    {isFree ? (
+                      <span className="text-muted-foreground"> forever</span>
+                    ) : (
+                      <span className="text-muted-foreground">/month</span>
+                    )}
+                    {!isFree && (
+                      <p className="text-sm text-muted-foreground mt-1">
+                        ${priceAnnual || priceMonthly * 10}/year (save ~17%)
+                      </p>
+                    )}
+                  </div>
+                </CardHeader>
+                <CardContent>
+                  <ul className="space-y-3">
+                    {config.features.map((feature, index) => (
+                      <li key={index} className="flex items-start gap-3">
+                        <Check className="h-5 w-5 text-green-500 shrink-0 mt-0.5" />
+                        <span className="text-sm text-foreground">{feature}</span>
+                      </li>
+                    ))}
+                    {!isFree && (
+                      <>
+                        <li className="flex items-start gap-3 text-muted-foreground">
+                          <X className="h-5 w-5 shrink-0 mt-0.5" />
+                          <span className="text-sm">No watermarks on any plan</span>
+                        </li>
+                        <li className="flex items-start gap-3 text-muted-foreground">
+                          <X className="h-5 w-5 shrink-0 mt-0.5" />
+                          <span className="text-sm">No setup fees or contracts</span>
+                        </li>
+                      </>
+                    )}
+                  </ul>
+                </CardContent>
+                <CardFooter className="flex flex-col gap-2">
+                  <a href={isFree ? "/sign-up" : `/pricing/checkout?plan=${plan.toLowerCase()}`}>
+                    <Button
+                      className={`${isPro ? "bg-primary" : "bg-secondary"} w-full`}
+                      size="lg"
+                    >
+                      {isFree ? "Start Free" : `Get ${config.name}`}
+                    </Button>
+                  </a>
+                  {isFree && (
+                    <p className="text-center text-xs text-muted-foreground">
+                      10 generations/month • No credit card
+                    </p>
+                  )}
+                </CardFooter>
+              </Card>
+            )
+          })}
+        </div>
+
+        <div className="mt-16 text-center">
+          <h3 className="text-xl font-semibold mb-4">Need a custom solution?</h3>
+          <p className="text-muted-foreground mb-6 max-w-xl mx-auto">
+            Enterprise plans with unlimited generations, custom models, SSO, dedicated support, and on-premise deployment.
+          </p>
+          <a href="/contact?enterprise=true">
+            <Button variant="outline" size="lg">Contact Sales</Button>
+          </a>
+        </div>
+      </div>
+    </section>
+  )
+}
