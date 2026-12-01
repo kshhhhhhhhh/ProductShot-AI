@@ -12,6 +12,7 @@ import { Progress } from "@/components/ui/progress"
 import { toast } from "@/hooks/use-toast"
 import { Image, Sparkles, Loader2, X, Plus, Minus, Download, Copy } from "lucide-react"
 import { BACKGROUND_STYLES } from "@/lib/replicate"
+import { getPerchanceConfig, isPerchanceConfigured, buildPerchanceJob, publishPerchanceJob, runPerchanceJob, aspectRatioToShape } from "@/lib/perchance"
 
 interface GenerationSettings {
   prompt: string
@@ -44,6 +45,9 @@ export default function GeneratePage() {
   const [progress, setProgress] = useState(0)
   const [results, setResults] = useState<string[]>([])
   const [currentResultIndex, setCurrentResultIndex] = useState(0)
+  // Perchance bridge (initial version) — browser-side generation, no keys.
+  const [perchanceEnabled] = useState(() => isPerchanceConfigured())
+  const [perchanceStatus, setPerchanceStatus] = useState<string | null>(null)
   const previewUrlRef = useRef<string | null>(null)
   const pollCancelledRef = useRef(false)
 
@@ -87,7 +91,78 @@ export default function GeneratePage() {
     maxFiles: 1,
   })
 
+  const handlePerchanceGenerate = async () => {
+    const config = getPerchanceConfig()
+    if (!config) {
+      toast({ title: "Not set up", description: "The Perchance bridge isn't configured on this deployment.", variant: "destructive" })
+      return
+    }
+
+    // Perchance is text-to-image: the uploaded photo is NOT an input here.
+    // The prompt must describe the product itself plus the chosen scene.
+    const style = BACKGROUND_STYLES.find((s) => s.id === settings.backgroundStyle) ?? BACKGROUND_STYLES[0]
+    const prompt = settings.prompt.trim()
+      ? `${settings.prompt.trim()}, ${style.prompt}`
+      : style.prompt
+
+    const job = buildPerchanceJob(
+      {
+        prompt,
+        negativePrompt: settings.negativePrompt,
+        shape: aspectRatioToShape(settings.aspectRatio),
+        howMany: settings.numImages,
+        seed: settings.seed,
+        guidanceScale: settings.guidanceScale,
+      },
+      config
+    )
+
+    setIsGenerating(true)
+    setProgress(0)
+    setResults([])
+    setCurrentResultIndex(0)
+    setPerchanceStatus("Sending job to the Perchance bridge…")
+    pollCancelledRef.current = false
+
+    try {
+      await publishPerchanceJob(job, config)
+      setPerchanceStatus("Job sent — waiting for the bridge…")
+      const urls = await runPerchanceJob(job, config, {
+        onImage: (url, count) => {
+          setResults((prev) => (prev.includes(url) ? prev : [...prev, url]))
+          setProgress(Math.min(99, Math.round((count / job.howMany) * 100)))
+          setPerchanceStatus(`Received ${count} of ${job.howMany} images…`)
+        },
+        onStatus: (message) => setPerchanceStatus(message),
+        isCancelled: () => pollCancelledRef.current,
+      })
+      if (pollCancelledRef.current) return
+      if (urls.length > 0) {
+        setProgress(100)
+        setPerchanceStatus(null)
+        toast({ title: "Success!", description: `Your images are ready (${urls.length} image${urls.length === 1 ? "" : "s"})` })
+      }
+    } catch (error) {
+      if (pollCancelledRef.current) return
+      toast({
+        title: "Generation failed",
+        description: error instanceof Error ? error.message : "Something went wrong",
+        variant: "destructive",
+      })
+    } finally {
+      if (!pollCancelledRef.current) {
+        setIsGenerating(false)
+        setPerchanceStatus(null)
+      }
+    }
+  }
+
   const handleGenerate = async () => {
+    if (perchanceEnabled) {
+      await handlePerchanceGenerate()
+      return
+    }
+
     if (!image) {
       toast({ title: "Error", description: "Please upload an image first", variant: "destructive" })
       return
@@ -205,7 +280,11 @@ export default function GeneratePage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold">Generate Product Photos</h1>
-          <p className="text-muted-foreground">Upload a product image and let AI create professional variations</p>
+          <p className="text-muted-foreground">
+            {perchanceEnabled
+              ? "Describe your product and let AI create studio photos from text"
+              : "Upload a product image and let AI create professional variations"}
+          </p>
         </div>
         <div className="flex items-center gap-4">
           <span className="text-sm text-muted-foreground">
@@ -215,11 +294,30 @@ export default function GeneratePage() {
         </div>
       </div>
 
+      {perchanceEnabled ? (
+        <div className="rounded-lg border border-primary/30 bg-primary/5 px-4 py-3 text-sm">
+          <p className="font-medium">Initial version — powered by the Perchance bridge.</p>
+          <p className="text-muted-foreground mt-1">
+            Images are generated from your text prompt. Your uploaded photo is not used as the
+            image input yet, so describe your product in the prompt below. The bridge only
+            generates while its browser tabs are open.
+          </p>
+        </div>
+      ) : (
+        <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm">
+          <p className="font-medium">Image generation isn&apos;t set up yet.</p>
+          <p className="text-muted-foreground mt-1">
+            Add the Perchance bridge settings to enable generation, or configure the standard
+            engine&apos;s service keys.
+          </p>
+        </div>
+      )}
+
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="lg:col-span-2 space-y-6">
           <Card>
             <CardHeader>
-              <CardTitle>Upload Product Image</CardTitle>
+              <CardTitle>{perchanceEnabled ? "Product Photo (optional reference)" : "Upload Product Image"}</CardTitle>
             </CardHeader>
             <CardContent>
               <div {...getRootProps()} className={`
@@ -254,6 +352,11 @@ export default function GeneratePage() {
                   </div>
                 )}
               </div>
+              {perchanceEnabled && (
+                <p className="text-sm text-muted-foreground mt-3">
+                  Optional reference only — this photo is not sent to the generator in this version.
+                </p>
+              )}
             </CardContent>
           </Card>
 
@@ -293,11 +396,11 @@ export default function GeneratePage() {
             </CardHeader>
             <CardContent className="space-y-4">
               <div>
-                <Label htmlFor="prompt">Positive Prompt</Label>
+                <Label htmlFor="prompt">{perchanceEnabled ? "Product Prompt" : "Positive Prompt"}</Label>
                 <textarea
                   id="prompt"
                   className="mt-1 w-full min-h-[100px] rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                  placeholder="Describe the ideal background, lighting, atmosphere..."
+                  placeholder={perchanceEnabled ? "Describe your product and the scene — e.g. 'a matte black water bottle on a white studio background, soft shadows'" : "Describe the ideal background, lighting, atmosphere..."}
                   value={settings.prompt}
                   onChange={(e) => setSettings(prev => ({ ...prev, prompt: e.target.value }))}
                 />
@@ -393,7 +496,7 @@ export default function GeneratePage() {
             <CardContent className="pt-6">
               <Button
                 onClick={handleGenerate}
-                disabled={isGenerating || !image}
+                disabled={isGenerating || (!perchanceEnabled && !image)}
                 className="w-full py-4 text-lg"
                 size="lg"
               >
@@ -410,8 +513,13 @@ export default function GeneratePage() {
                 )}
               </Button>
               <p className="text-center text-sm text-primary-foreground/70 mt-3">
-                Estimated time: ~{settings.numImages * 5}-{settings.numImages * 8} seconds
+                {perchanceEnabled
+                  ? `Estimated time: ~${settings.numImages * 10}-${settings.numImages * 20} seconds via the Perchance bridge`
+                  : `Estimated time: ~${settings.numImages * 5}-${settings.numImages * 8} seconds`}
               </p>
+              {perchanceEnabled && perchanceStatus && (
+                <p className="text-center text-sm text-primary-foreground/90 mt-1">{perchanceStatus}</p>
+              )}
             </CardContent>
           </Card>
         </div>
