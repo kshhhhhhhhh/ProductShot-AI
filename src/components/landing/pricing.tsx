@@ -1,5 +1,6 @@
 "use client"
 
+import { useAuth } from "@clerk/nextjs"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Check } from "lucide-react"
@@ -8,6 +9,8 @@ import { PLAN_CONFIG, type PlanType } from "@/lib/stripe"
 const plans: PlanType[] = ["FREE", "PRO", "BUSINESS"]
 
 export function Pricing() {
+  const { isSignedIn } = useAuth()
+
   return (
     <section className="py-20 lg:py-32">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
@@ -70,22 +73,26 @@ export function Pricing() {
                       </li>
                     ))}
                     {!isFree && (
-                      <>
-                        <li className="flex items-start gap-3">
-                          <Check className="h-5 w-5 text-green-500 shrink-0 mt-0.5" />
-                          <span className="text-sm">No watermarks on any plan</span>
-                        </li>
-                        <li className="flex items-start gap-3">
-                          <Check className="h-5 w-5 text-green-500 shrink-0 mt-0.5" />
-                          <span className="text-sm">No setup fees or contracts</span>
-                        </li>
-                      </>
+                      <li className="flex items-start gap-3">
+                        <Check className="h-5 w-5 text-green-500 shrink-0 mt-0.5" />
+                        <span className="text-sm">No setup fees or contracts</span>
+                      </li>
                     )}
                   </ul>
                 </CardContent>
                 <CardFooter className="flex flex-col gap-2">
                   <a
-                    href={isFree ? "/sign-up" : `/sign-up?plan=${plan.toLowerCase()}`}
+                    href={
+                      isFree
+                        ? "/sign-up"
+                        : // Signed-in users already have an account: sending
+                          // them to /sign-up just bounces them back to the
+                          // dashboard (Clerk redirects signed-in users away
+                          // from sign-up). Send them to billing instead.
+                          isSignedIn
+                          ? "/dashboard/billing"
+                          : `/sign-up?plan=${plan.toLowerCase()}`
+                    }
                     className="block w-full"
                   >
                     <Button
@@ -93,7 +100,11 @@ export function Pricing() {
                       className="w-full"
                       size="lg"
                     >
-                      {isFree ? "Start Free" : `Get ${config.name}`}
+                      {isFree
+                        ? "Start Free"
+                        : isSignedIn
+                          ? "Upgrade in Billing"
+                          : `Get ${config.name}`}
                     </Button>
                   </a>
                   {isFree && (

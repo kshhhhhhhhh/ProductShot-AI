@@ -15,9 +15,11 @@ export default function BillingPage() {
         </CardHeader>
         <CardContent className="space-y-4">
           <p className="text-muted-foreground">
-            Your plan and usage are shown on the dashboard. Subscriptions are billed
-            through Stripe — to change or cancel a paid plan, use the upgrade flow
-            on the pricing page.
+            You&apos;re on the Free plan (10 generations per month). Paid
+            checkout isn&apos;t available yet — Stripe isn&apos;t configured on
+            this deployment, so upgrades can&apos;t be completed here. Once
+            checkout is set up, your plan and invoices will appear on this
+            page.
           </p>
           <div className="flex flex-col sm:flex-row gap-3">
             <Button asChild>

@@ -59,6 +59,7 @@ export const PLAN_CONFIG = {
       "Unlimited brand kits",
       "API access",
       "4K + WebP export",
+      "No watermark",
       "Dedicated queue",
       "White-label option",
     ],

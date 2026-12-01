@@ -35,12 +35,18 @@ export function DashboardNavLinks({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <>
       {dashboardNavigation.map((item) => {
-        const isActive = pathname === item.href || pathname.startsWith(item.href + "/")
+        // "/dashboard" must match exactly: every sub-page path starts with
+        // "/dashboard/", so a prefix match would highlight Dashboard too.
+        const isActive =
+          item.href === "/dashboard"
+            ? pathname === "/dashboard"
+            : pathname === item.href || pathname.startsWith(item.href + "/")
         return (
           <Link
             key={item.name}
             href={item.href}
             onClick={onNavigate}
+            aria-current={isActive ? "page" : undefined}
             className={cn(
               "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
               isActive
