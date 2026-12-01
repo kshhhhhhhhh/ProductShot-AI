@@ -12,7 +12,7 @@ import { Progress } from "@/components/ui/progress"
 import { toast } from "@/hooks/use-toast"
 import { Image, Sparkles, Loader2, X, Plus, Minus, Download, Copy } from "lucide-react"
 import { BACKGROUND_STYLES } from "@/lib/replicate"
-import { getPerchanceConfig, isPerchanceConfigured, buildPerchanceJob, publishPerchanceJob, runPerchanceJob, aspectRatioToShape } from "@/lib/perchance"
+import { getPerchanceConfig, isPerchanceConfigured, buildPerchanceJob, runPerchanceJob, aspectRatioToShape } from "@/lib/perchance"
 
 interface GenerationSettings {
   prompt: string
@@ -125,8 +125,8 @@ export default function GeneratePage() {
     pollCancelledRef.current = false
 
     try {
-      await publishPerchanceJob(job, config)
-      setPerchanceStatus("Job sent — waiting for the bridge…")
+      // runPerchanceJob connects to the MQTT broker, subscribes to the
+      // response topic, then publishes the job — one call, no race.
       const urls = await runPerchanceJob(job, config, {
         onImage: (url, count) => {
           setResults((prev) => (prev.includes(url) ? prev : [...prev, url]))

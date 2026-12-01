@@ -3,15 +3,21 @@
  *
  * The bridge is a set of browser tabs the app owner keeps open. Jobs are
  * published as JSON to the bridge's request topic and the bridge publishes
- * result events back on its response topic. This client talks to the bridge
- * over the ntfy.sh HTTP relay with plain fetch — no extra dependency and no
- * server round-trip, so there is no Vercel function timeout to hit while
- * images generate.
+ * result events back on its response topic.
  *
- * Transport choice: ntfy HTTP instead of MQTT over WebSocket. MQTT would
- * need the `mqtt` package (not installed) and a persistent socket for a
- * low-volume job flow; ntfy is the bridge's own documented relay and works
- * with fetch + polling, which is simpler and robust enough here.
+ * Transport: MQTT over WebSocket (mqtt.js), the bridge's own primary
+ * transport. The bridge tabs stay connected to the public brokers
+ * (broker.emqx.io, broker.hivemq.com, test.mosquitto.org) and the topics
+ * are plain MQTT topics, slashes and all.
+ *
+ * Why not ntfy: the first version published jobs over the ntfy.sh HTTP
+ * relay, but ntfy topic names may only contain letters, digits, "-" and
+ * "_" (1-64 chars, no "/") — ntfy's server regex is ^[-_A-Za-z0-9]{1,64}$.
+ * Posting to https://ntfy.sh/perchance/api/<channel>/req therefore 404s,
+ * which is exactly the error users saw ("ntfy responded 404"). The bridge
+ * only documents MQTT-style topics and there is no documented ntfy topic
+ * mapping for them, so guessing one would publish to a topic the bridge
+ * never reads. MQTT uses the documented topics verbatim.
  *
  * Configuration comes from env vars (NEXT_PUBLIC_* — inlined at build time,
  * so add them in Vercel and redeploy). Never hardcode topic/token values.
@@ -27,17 +33,20 @@ export interface PerchanceConfig {
   requestTopic: string
   responseTopic: string
   token: string
-  ntfyUrl: string
+  brokerUrl: string
 }
+
+/** Public EMQX broker, secure WebSocket — one of the brokers the bridge connects to. */
+const DEFAULT_BROKER_URL = "wss://broker.emqx.io:8084/mqtt"
 
 export function getPerchanceConfig(): PerchanceConfig | null {
   const requestTopic = (process.env.NEXT_PUBLIC_PERCHANCE_REQUEST_TOPIC || "").trim()
   const responseTopic = (process.env.NEXT_PUBLIC_PERCHANCE_RESPONSE_TOPIC || "").trim()
   const token = (process.env.NEXT_PUBLIC_PERCHANCE_TOKEN || "").trim()
-  const ntfyUrl = (process.env.NEXT_PUBLIC_PERCHANCE_NTFY_URL || "https://ntfy.sh").trim().replace(/\/$/, "")
+  const brokerUrl = (process.env.NEXT_PUBLIC_PERCHANCE_MQTT_URL || DEFAULT_BROKER_URL).trim().replace(/\/$/, "")
 
   if (!requestTopic || !responseTopic || !token) return null
-  return { requestTopic, responseTopic, token, ntfyUrl }
+  return { requestTopic, responseTopic, token, brokerUrl }
 }
 
 export function isPerchanceConfigured(): boolean {
@@ -103,18 +112,6 @@ export function buildPerchanceJob(input: PerchanceJobInput, config: PerchanceCon
   return job
 }
 
-export async function publishPerchanceJob(job: PerchanceJob, config: PerchanceConfig): Promise<void> {
-  const url = `${config.ntfyUrl}/${config.requestTopic}`
-  const response = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(job),
-  })
-  if (!response.ok) {
-    throw new Error(`Could not reach the Perchance bridge (ntfy responded ${response.status})`)
-  }
-}
-
 /** An image URL returned by the bridge, in any of the shapes it may use. */
 function extractImageUrls(event: Record<string, unknown>): string[] {
   const urls: string[] = []
@@ -167,78 +164,126 @@ export interface PerchanceRunCallbacks {
   timeoutMs?: number
 }
 
-const POLL_INTERVAL_MS = 2500
-
 /**
- * Poll the bridge's response topic until the job completes, errors, or
- * times out. Resolves with every image URL received. A timeout usually
- * means the bridge tabs are closed or offline — the caller should say so.
+ * Run a job against the bridge over MQTT: connect to the broker, subscribe
+ * to the response topic first (so the ack can't be missed), publish the job
+ * to the request topic, then collect image URLs until the job completes,
+ * errors, or times out. Resolves with every image URL received. A timeout
+ * usually means the bridge tabs are closed or offline — the caller should
+ * say so.
  */
 export async function runPerchanceJob(
   job: PerchanceJob,
   config: PerchanceConfig,
   callbacks: PerchanceRunCallbacks
 ): Promise<string[]> {
-  // Start slightly in the past: if the relay's clock runs ahead of this
-  // browser's, events published just now would otherwise be missed.
-  // Events are filtered by job id, so replaying older ones is harmless.
-  const startedAtSeconds = Math.floor(Date.now() / 1000) - 10
+  // Lazy import: mqtt.js is only needed when generating, and it must only
+  // run in the browser (the Generate page is a client component).
+  const { default: mqtt } = await import("mqtt")
+
   const timeoutMs =
     callbacks.timeoutMs ?? Math.min(600_000, 120_000 + job.howMany * 30_000)
   const deadline = Date.now() + timeoutMs
 
-  const received: string[] = []
-  let since = startedAtSeconds
-  let sawAck = false
+  return new Promise<string[]>((resolve, reject) => {
+    const received: string[] = []
+    let sawAck = false
+    let connected = false
+    let settled = false
 
-  while (Date.now() < deadline) {
-    if (callbacks.isCancelled?.()) return received
+    const client = mqtt.connect(config.brokerUrl, {
+      clientId: `productshot-ai-${Math.random().toString(36).slice(2, 10)}`,
+      connectTimeout: 10_000,
+      reconnectPeriod: 2_000,
+      clean: true,
+    })
 
-    let lines: string[] = []
-    try {
-      const url = `${config.ntfyUrl}/${config.responseTopic}/json?since=${since}&poll=1`
-      const response = await fetch(url)
-      if (!response.ok) {
-        throw new Error(`Bridge relay responded ${response.status}`)
+    const finish = (error?: Error) => {
+      if (settled) return
+      settled = true
+      clearInterval(ticker)
+      try {
+        client.end(true)
+      } catch {
+        // Ignore errors while tearing down.
       }
-      const text = await response.text()
-      lines = text.split("\n").filter((line) => line.trim().length > 0)
-    } catch (error) {
-      // A failed poll (network blip, relay hiccup) is not a failed job —
-      // wait and try again until the deadline.
-      if (callbacks.isCancelled?.()) return received
-      await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS))
-      if (Date.now() >= deadline) break
-      continue
+      if (error) reject(error)
+      else resolve(received)
     }
 
-    for (const line of lines) {
-      let ntfyMessage: { time?: number; message?: string }
-      try {
-        ntfyMessage = JSON.parse(line) as { time?: number; message?: string }
-      } catch {
-        continue
+    const fail = (message: string) => finish(new Error(message))
+
+    // Watchdog: overall deadline and cancellation (e.g. user left the page).
+    const ticker = setInterval(() => {
+      if (settled) return
+      if (callbacks.isCancelled?.()) {
+        finish()
+        return
       }
-      if (typeof ntfyMessage.time === "number" && ntfyMessage.time > since) {
-        since = ntfyMessage.time
+      if (Date.now() >= deadline) {
+        if (received.length > 0) finish()
+        else {
+          fail(
+            sawAck
+              ? "The Perchance bridge stopped responding before the images finished."
+              : "No response from the Perchance bridge — make sure the bridge tabs are open and connected, then try again."
+          )
+        }
       }
-      if (typeof ntfyMessage.message !== "string") continue
+    }, 1000)
+
+    client.on("error", (err) => {
+      // mqtt.js requires an error listener or it throws. Before the first
+      // connect, an error means the broker is unreachable — fail fast
+      // instead of waiting out the whole timeout. After connecting,
+      // reconnects are automatic, so transient errors are ignored.
+      if (!connected && !settled) {
+        fail(
+          `Could not reach the Perchance bridge (could not connect to the MQTT broker: ${err.message || "connection failed"})`
+        )
+      }
+    })
+
+    client.on("connect", () => {
+      connected = true
+      callbacks.onStatus?.("Connected to the bridge — sending job…")
+      // Subscribe before publishing so the ack can't be missed.
+      client.subscribe(config.responseTopic, { qos: 0 }, (subErr) => {
+        if (settled) return
+        if (subErr) {
+          fail(`Could not reach the Perchance bridge (could not subscribe: ${subErr.message || "subscribe failed"})`)
+          return
+        }
+        client.publish(config.requestTopic, JSON.stringify(job), { qos: 0 }, (pubErr) => {
+          if (settled) return
+          if (pubErr) {
+            fail(`Could not reach the Perchance bridge (could not send the job: ${pubErr.message || "publish failed"})`)
+            return
+          }
+          callbacks.onStatus?.("Job sent — waiting for the bridge…")
+        })
+      })
+    })
+
+    client.on("message", (topic, payload) => {
+      if (settled || topic !== config.responseTopic) return
 
       let event: Record<string, unknown>
       try {
-        event = JSON.parse(ntfyMessage.message) as Record<string, unknown>
+        event = JSON.parse(payload.toString()) as Record<string, unknown>
       } catch {
-        continue
+        return
       }
       // Only events for this job (other tabs/users may share the topic).
-      if (event.id !== job.id) continue
+      if (event.id !== job.id) return
 
       const kind = eventKind(event)
 
       if (kind === "error" || (kind === "" && eventError(event))) {
         const message = eventError(event) || "The Perchance bridge reported an error."
         callbacks.onError?.(message)
-        throw new Error(message)
+        fail(message)
+        return
       }
 
       if (kind === "ack" || kind === "status" || kind === "queued") {
@@ -246,7 +291,7 @@ export async function runPerchanceJob(
           sawAck = true
           callbacks.onStatus?.("Bridge accepted the job — generating…")
         }
-        continue
+        return
       }
 
       if (kind === "progress") {
@@ -257,7 +302,7 @@ export async function runPerchanceJob(
               ? `Generating… ${Math.round(event.progress * 100)}%`
               : "Generating…"
         callbacks.onStatus?.(detail)
-        continue
+        return
       }
 
       const urls = extractImageUrls(event)
@@ -273,19 +318,7 @@ export async function runPerchanceJob(
         kind === "complete" ||
         kind === "done" ||
         (kind === "results" && received.length > 0)
-      if (isComplete) return received
-      if (received.length >= job.howMany) return received
-    }
-
-    if (callbacks.isCancelled?.()) return received
-    if (received.length >= job.howMany) return received
-    await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS))
-  }
-
-  if (received.length > 0) return received
-  throw new Error(
-    sawAck
-      ? "The Perchance bridge stopped responding before the images finished."
-      : "No response from the Perchance bridge — make sure the bridge tabs are open and connected, then try again."
-  )
+      if (isComplete || received.length >= job.howMany) finish()
+    })
+  })
 }
