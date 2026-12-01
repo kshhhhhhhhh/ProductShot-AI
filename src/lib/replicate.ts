@@ -60,8 +60,10 @@ export async function generateProductPhotos(input: GenerationInput): Promise<Gen
     },
   })
 
+  const urls = await waitForPrediction(prediction.id)
+
   return {
-    urls: [],
+    urls,
     predictionId: prediction.id,
     creditsUsed: numImages,
   }
@@ -96,7 +98,7 @@ export async function waitForPrediction(predictionId: string, maxWaitMs = 120000
   throw new Error("Prediction timed out")
 }
 
-function getDimensions(aspectRatio: string): [number, number] {
+export function getDimensions(aspectRatio: string): [number, number] {
   const base = 1024
   switch (aspectRatio) {
     case "1:1": return [base, base]

@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next"
 import { Inter } from "next/font/google"
 import "./globals.css"
 import { ClerkProvider } from "@clerk/nextjs"
+import { ThemeProvider } from "next-themes"
 import { Toaster } from "@/components/ui/toaster"
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" })
@@ -42,23 +43,36 @@ export const viewport: Viewport = {
   maximumScale: 5,
 }
 
-export const dynamic = 'force-dynamic'
-
 export default function RootLayout({
   children,
 }: {
   children: React.ReactNode
 }) {
+  const clerkPublishableKey = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY
+  if (!clerkPublishableKey) {
+    console.warn(
+      "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY is not set — sign-in and protected pages will not work until it is configured."
+    )
+  }
+
+  const app = (
+    <>
+      {children}
+      <Toaster />
+    </>
+  )
+
   return (
-    <ClerkProvider
-      publishableKey={process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY || "pk_test_dummy"}
-    >
-      <html lang="en" suppressHydrationWarning>
-        <body className={`${inter.variable} font-sans antialiased`}>
-          {children}
-          <Toaster />
-        </body>
-      </html>
-    </ClerkProvider>
+    <html lang="en" suppressHydrationWarning>
+      <body className={`${inter.variable} font-sans antialiased`}>
+        <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
+          {clerkPublishableKey ? (
+            <ClerkProvider publishableKey={clerkPublishableKey}>{app}</ClerkProvider>
+          ) : (
+            app
+          )}
+        </ThemeProvider>
+      </body>
+    </html>
   )
 }

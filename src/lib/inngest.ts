@@ -1,11 +1,10 @@
 import { inngest } from "./inngest-client"
 import { prisma } from "./db"
-import { replicate, waitForPrediction, GenerationInput } from "./replicate"
+import { replicate, waitForPrediction, getDimensions, GenerationInput } from "./replicate"
 import { getStripeInstance } from "./stripe"
 
 export const processGeneration = inngest.createFunction(
-  { id: "process-generation", retries: 2 },
-  { event: "generation/process" },
+  { id: "process-generation", retries: 2, triggers: [{ event: "generation/process" }] },
   async ({ event, step }) => {
     const { generationId, input } = event.data as { generationId: string; input: GenerationInput }
 
@@ -17,14 +16,15 @@ export const processGeneration = inngest.createFunction(
     })
 
     const prediction = await step.run("create-prediction", async () => {
+      const [width, height] = getDimensions(input.aspectRatio ?? "1:1")
       return await replicate.predictions.create({
         version: "stability-ai/sdxl:39ed52f2a78e934b3ba6e2a89f5b1c712de7dfea535525255b1aa35c5565e08b",
         input: {
           prompt: input.prompt,
           negative_prompt: input.negativePrompt,
           image: input.imageUrl,
-          width: 1024,
-          height: 1024,
+          width,
+          height,
           num_outputs: input.numImages ?? 4,
           guidance_scale: input.guidanceScale ?? 7.5,
           num_inference_steps: input.numInferenceSteps ?? 30,
@@ -45,6 +45,10 @@ export const processGeneration = inngest.createFunction(
     })
 
     await step.run("update-completed", async () => {
+      const generation = await prisma.generation.findUnique({
+        where: { id: generationId },
+      })
+
       await prisma.generation.update({
         where: { id: generationId },
         data: {
@@ -54,10 +58,12 @@ export const processGeneration = inngest.createFunction(
         },
       })
 
-      await prisma.user.update({
-        where: { id: (await prisma.generation.findUnique({ where: { id: generationId } }))?.userId },
-        data: { generationsUsed: { increment: input.numImages ?? 4 } },
-      })
+      if (generation?.userId) {
+        await prisma.user.update({
+          where: { id: generation.userId },
+          data: { generationsUsed: { increment: input.numImages ?? 4 } },
+        })
+      }
     })
 
     return { generationId, outputUrls }
@@ -65,8 +71,7 @@ export const processGeneration = inngest.createFunction(
 )
 
 export const handleStripeWebhook = inngest.createFunction(
-  { id: "stripe-webhook", retries: 3 },
-  { event: "stripe/webhook" },
+  { id: "stripe-webhook", retries: 3, triggers: [{ event: "stripe/webhook" }] },
   async ({ event, step }) => {
     const { type, data } = event.data
 
@@ -151,8 +156,7 @@ export const handleStripeWebhook = inngest.createFunction(
 )
 
 export const resetMonthlyUsage = inngest.createFunction(
-  { id: "reset-monthly-usage" },
-  { cron: "0 0 1 * *" },
+  { id: "reset-monthly-usage", triggers: [{ cron: "0 0 1 * *" }] },
   async () => {
     await prisma.user.updateMany({
       data: { generationsUsed: 0, generationsReset: new Date() },

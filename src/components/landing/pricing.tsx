@@ -2,7 +2,7 @@
 
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
-import { Check, X } from "lucide-react"
+import { Check } from "lucide-react"
 import { PLAN_CONFIG, type PlanType } from "@/lib/stripe"
 
 const plans: PlanType[] = ["FREE", "PRO", "BUSINESS"]
@@ -22,11 +22,11 @@ export function Pricing() {
         </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-5xl mx-auto">
           {plans.map((plan) => {
-            const config = PLAN_CONFIG[plan as PlanType]
+            const config = PLAN_CONFIG[plan]
             const isFree = plan === "FREE"
             const isPro = plan === "PRO"
-            const priceMonthly = isFree ? 0 : (config as any).priceMonthly || 0
-            const priceAnnual = isFree ? 0 : (config as any).priceAnnual || 0
+            const priceMonthly = "priceMonthly" in config ? config.priceMonthly : 0
+            const priceAnnual = "priceAnnual" in config ? config.priceAnnual : 0
 
             return (
               <Card key={plan} className={`relative ${isPro ? "border-primary shadow-lg" : ""}`}>
@@ -71,12 +71,12 @@ export function Pricing() {
                     ))}
                     {!isFree && (
                       <>
-                        <li className="flex items-start gap-3 text-muted-foreground">
-                          <X className="h-5 w-5 shrink-0 mt-0.5" />
+                        <li className="flex items-start gap-3">
+                          <Check className="h-5 w-5 text-green-500 shrink-0 mt-0.5" />
                           <span className="text-sm">No watermarks on any plan</span>
                         </li>
-                        <li className="flex items-start gap-3 text-muted-foreground">
-                          <X className="h-5 w-5 shrink-0 mt-0.5" />
+                        <li className="flex items-start gap-3">
+                          <Check className="h-5 w-5 text-green-500 shrink-0 mt-0.5" />
                           <span className="text-sm">No setup fees or contracts</span>
                         </li>
                       </>
@@ -84,9 +84,13 @@ export function Pricing() {
                   </ul>
                 </CardContent>
                 <CardFooter className="flex flex-col gap-2">
-                  <a href={isFree ? "/sign-up" : `/pricing/checkout?plan=${plan.toLowerCase()}`}>
+                  <a
+                    href={isFree ? "/sign-up" : `/sign-up?plan=${plan.toLowerCase()}`}
+                    className="block w-full"
+                  >
                     <Button
-                      className={`${isPro ? "bg-primary" : "bg-secondary"} w-full`}
+                      variant={isPro ? "default" : "secondary"}
+                      className="w-full"
                       size="lg"
                     >
                       {isFree ? "Start Free" : `Get ${config.name}`}

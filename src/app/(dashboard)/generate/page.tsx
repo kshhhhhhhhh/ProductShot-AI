@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useCallback } from "react"
+import { useState, useCallback, useEffect, useRef } from "react"
 import { useDropzone } from "react-dropzone"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -44,18 +44,46 @@ export default function GeneratePage() {
   const [progress, setProgress] = useState(0)
   const [results, setResults] = useState<string[]>([])
   const [currentResultIndex, setCurrentResultIndex] = useState(0)
+  const previewUrlRef = useRef<string | null>(null)
+  const pollCancelledRef = useRef(false)
+
+  // Revoke the preview object URL and stop polling when leaving the page.
+  useEffect(() => {
+    return () => {
+      pollCancelledRef.current = true
+      if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current)
+    }
+  }, [])
+
+  const clearImage = useCallback(() => {
+    if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current)
+    previewUrlRef.current = null
+    setImage(null)
+    setPreviewUrl(null)
+  }, [])
 
   const onDrop = useCallback((acceptedFiles: File[]) => {
     const file = acceptedFiles[0]
     if (file) {
+      if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current)
+      const url = URL.createObjectURL(file)
+      previewUrlRef.current = url
       setImage(file)
-      setPreviewUrl(URL.createObjectURL(file))
+      setPreviewUrl(url)
     }
   }, [])
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     onDrop,
+    onDropRejected: () => {
+      toast({
+        title: "File too large",
+        description: "Images must be 4MB or smaller (JPG, PNG, or WebP).",
+        variant: "destructive",
+      })
+    },
     accept: { "image/*": [".jpeg", ".jpg", ".png", ".webp"] },
+    maxSize: 4 * 1024 * 1024,
     maxFiles: 1,
   })
 
@@ -68,6 +96,7 @@ export default function GeneratePage() {
     setIsGenerating(true)
     setProgress(0)
     setResults([])
+    pollCancelledRef.current = false
 
     try {
       const formData = new FormData()
@@ -103,10 +132,12 @@ export default function GeneratePage() {
 
     while (attempts < maxAttempts) {
       await new Promise(resolve => setTimeout(resolve, 3000))
+      if (pollCancelledRef.current) return
       attempts++
 
       try {
         const response = await fetch(`/api/generate/${id}`)
+        if (pollCancelledRef.current) return
         const data = await response.json()
 
         if (data.status === "COMPLETED") {
@@ -134,15 +165,30 @@ export default function GeneratePage() {
       }
     }
 
+    if (pollCancelledRef.current) return
     setIsGenerating(false)
     toast({ title: "Timeout", description: "Generation is taking longer than expected", variant: "destructive" })
   }
 
-  const handleDownload = (url: string) => {
-    const a = document.createElement("a")
-    a.href = url
-    a.download = `productshot-${Date.now()}.png`
-    a.click()
+  const handleDownload = async (url: string) => {
+    try {
+      // Replicate/Unsplash URLs are cross-origin, so the download
+      // attribute on a plain link is ignored — fetch a blob first.
+      const response = await fetch(url)
+      if (!response.ok) throw new Error("Download failed")
+      const blob = await response.blob()
+      const objectUrl = URL.createObjectURL(blob)
+      const a = document.createElement("a")
+      a.href = objectUrl
+      a.download = `productshot-${Date.now()}.png`
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      URL.revokeObjectURL(objectUrl)
+    } catch {
+      // If the host blocks cross-origin fetch, open the image instead.
+      window.open(url, "_blank", "noopener,noreferrer")
+    }
   }
 
   const handleCopy = async (url: string) => {
@@ -163,7 +209,8 @@ export default function GeneratePage() {
         </div>
         <div className="flex items-center gap-4">
           <span className="text-sm text-muted-foreground">
-            {settings.numImages} images × {settings.numImages} credits
+            {settings.numImages} {settings.numImages === 1 ? "image" : "images"} ·{" "}
+            {settings.numImages} {settings.numImages === 1 ? "credit" : "credits"} total
           </span>
         </div>
       </div>
@@ -193,8 +240,7 @@ export default function GeneratePage() {
                       className="absolute top-2 right-2 text-destructive hover:bg-destructive/10"
                       onClick={(e) => {
                         e.stopPropagation()
-                        setImage(null)
-                        setPreviewUrl(null)
+                        clearImage()
                       }}
                     >
                       <X className="h-4 w-4" />

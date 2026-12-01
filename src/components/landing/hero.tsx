@@ -68,8 +68,14 @@ export function Hero() {
                       <Sparkles className="h-8 w-8 text-primary" />
                     </div>
                   </div>
-                  <p className="text-muted-foreground">Drag & drop your product image here</p>
-                  <p className="text-sm text-muted-foreground/70">AI generates 4K variations instantly</p>
+                  <p className="text-muted-foreground">See examples of AI-generated product photos</p>
+                  <p className="text-sm text-muted-foreground/70">Studio, lifestyle, outdoor and dark styles — with the prompts used</p>
+                  <Link href="/demo" className="mt-6 inline-block">
+                    <Button size="lg" className="gap-2">
+                      See the Demo
+                      <ArrowRight className="h-5 w-5" />
+                    </Button>
+                  </Link>
                 </div>
               </div>
             </div>

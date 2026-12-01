@@ -1,19 +1,50 @@
 "use client"
 
+import { useEffect, useState } from "react"
 import { useUser } from "@clerk/nextjs"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import Link from "next/link"
-import { Sparkles, Image, TrendingUp, Clock, DollarSign } from "lucide-react"
-import { formatNumber, PLAN_LABELS, PLAN_COLORS } from "@/lib/utils"
-import { PLAN_CONFIG } from "@/lib/stripe"
+import { Sparkles, Image, TrendingUp, DollarSign } from "lucide-react"
+import { PLAN_LABELS, PLAN_COLORS } from "@/lib/utils"
+import { PLAN_CONFIG, type PlanType } from "@/lib/stripe"
+
+interface MeResponse {
+  plan: PlanType
+  generationsUsed: number
+  totalGenerations: number
+}
+
+function safePlan(plan: unknown): PlanType {
+  return plan && typeof plan === "string" && plan in PLAN_CONFIG
+    ? (plan as PlanType)
+    : "FREE"
+}
 
 export default function DashboardPage() {
   const { user, isLoaded } = useUser()
+  const [me, setMe] = useState<MeResponse | null>(null)
+  const [meError, setMeError] = useState(false)
+
+  useEffect(() => {
+    if (!isLoaded || !user) return
+    let cancelled = false
+    fetch("/api/me")
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`))))
+      .then((data: MeResponse) => {
+        if (!cancelled) setMe(data)
+      })
+      .catch(() => {
+        if (!cancelled) setMeError(true)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [isLoaded, user])
 
   if (!isLoaded) {
     return (
-      <div className="flex h-screen items-center justify-center">
+      <div className="flex min-h-[50vh] items-center justify-center">
         <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
       </div>
     )
@@ -21,42 +52,51 @@ export default function DashboardPage() {
 
   if (!user) {
     return (
-      <div className="flex h-screen items-center justify-center">
+      <div className="flex min-h-[50vh] items-center justify-center">
         <p className="text-muted-foreground">Please sign in to access the dashboard.</p>
       </div>
     )
   }
 
-  const planConfig = PLAN_CONFIG[user.plan as keyof typeof PLAN_CONFIG]
-  const remainingGenerations = planConfig.monthlyGenerations === -1
-    ? "Unlimited"
-    : Math.max(0, planConfig.monthlyGenerations - 0)
+  // Safe FREE fallback while /api/me loads or if it fails — the page
+  // must never crash on a missing/unknown plan.
+  const plan = safePlan(me?.plan)
+  const planConfig = PLAN_CONFIG[plan] ?? PLAN_CONFIG.FREE
+  const generationsUsed = me?.generationsUsed ?? 0
+  const totalGenerations = me?.totalGenerations ?? 0
+  const monthlyGenerations = planConfig.monthlyGenerations
+  const remainingGenerations =
+    monthlyGenerations === -1 ? "Unlimited" : Math.max(0, monthlyGenerations - generationsUsed)
+  const usedPercent =
+    monthlyGenerations === -1
+      ? 0
+      : Math.min(100, Math.round((generationsUsed / monthlyGenerations) * 100))
 
   const stats = [
     {
       name: "Total Generations",
-      value: "0",
+      value: String(totalGenerations),
       icon: Image,
       color: "text-blue-500",
       bg: "bg-blue-500/10",
     },
     {
       name: "This Month",
-      value: "0",
+      value: String(generationsUsed),
       icon: Sparkles,
       color: "text-purple-500",
       bg: "bg-purple-500/10",
     },
     {
       name: "Remaining",
-      value: remainingGenerations,
+      value: String(remainingGenerations),
       icon: TrendingUp,
       color: "text-green-500",
       bg: "bg-green-500/10",
     },
     {
       name: "Plan",
-      value: PLAN_LABELS[user.plan],
+      value: PLAN_LABELS[plan] ?? plan,
       icon: DollarSign,
       color: "text-amber-500",
       bg: "bg-amber-500/10",
@@ -67,8 +107,13 @@ export default function DashboardPage() {
     <div className="space-y-8">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold">Welcome back, {user.firstName || "there"}! 👋</h1>
-          <p className="text-muted-foreground mt-1">Here's what's happening with your generations.</p>
+          <h1 className="text-3xl font-bold">Welcome back, {user.firstName || "there"}!</h1>
+          <p className="text-muted-foreground mt-1">Here&apos;s what&apos;s happening with your generations.</p>
+          {meError && (
+            <p className="text-sm text-destructive mt-1">
+              Couldn&apos;t load your plan and usage — showing the Free plan defaults.
+            </p>
+          )}
         </div>
         <Link href="/dashboard/generate">
           <Button size="lg">
@@ -113,14 +158,14 @@ export default function DashboardPage() {
             <CardTitle>Your Plan</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className={`p-4 rounded-lg border ${PLAN_COLORS[user.plan]}`}>
+            <div className={`p-4 rounded-lg border ${PLAN_COLORS[plan] ?? PLAN_COLORS.FREE}`}>
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="font-semibold">{PLAN_LABELS[user.plan]}</p>
+                  <p className="font-semibold">{PLAN_LABELS[plan] ?? plan}</p>
                   <p className="text-sm text-muted-foreground">
-                    {planConfig.monthlyGenerations === -1
+                    {monthlyGenerations === -1
                       ? "Unlimited generations"
-                      : `${planConfig.monthlyGenerations} generations/month`}
+                      : `${monthlyGenerations} generations/month`}
                   </p>
                 </div>
                 <span className="text-2xl font-bold">
@@ -133,21 +178,21 @@ export default function DashboardPage() {
               <div className="flex items-center justify-between text-sm">
                 <span className="text-muted-foreground">Generations used this month</span>
                 <span className="font-medium">
-                  0 / {planConfig.monthlyGenerations === -1 ? "∞" : planConfig.monthlyGenerations}
+                  {generationsUsed} / {monthlyGenerations === -1 ? "∞" : monthlyGenerations}
                 </span>
               </div>
               <div className="h-2 bg-muted rounded-full overflow-hidden">
-                <div className="h-full bg-primary rounded-full" style={{ width: "0%" }} />
+                <div className="h-full bg-primary rounded-full" style={{ width: `${usedPercent}%` }} />
               </div>
             </div>
 
-            {user.plan === "FREE" && (
+            {plan === "FREE" && (
               <Button asChild className="w-full">
                 <Link href="/pricing">Upgrade to Pro</Link>
               </Button>
             )}
 
-            {user.plan !== "ENTERPRISE" && user.plan !== "FREE" && (
+            {plan !== "ENTERPRISE" && plan !== "FREE" && (
               <Button variant="outline" asChild className="w-full">
                 <Link href="/dashboard/billing">Manage Subscription</Link>
               </Button>

@@ -1,23 +1,72 @@
 "use client"
 
+import { useState } from "react"
+import Link from "next/link"
+import { X, LogOut } from "lucide-react"
 import { Sidebar } from "@/components/dashboard/sidebar"
 import { Header } from "@/components/dashboard/header"
-import { ThemeProvider } from "next-themes"
+import { DashboardNavLinks } from "@/components/dashboard/nav-links"
+import { Button } from "@/components/ui/button"
+import { useAuth } from "@clerk/nextjs"
 
 export function DashboardClientLayout({
   children,
 }: {
   children: React.ReactNode
 }) {
+  const [mobileNavOpen, setMobileNavOpen] = useState(false)
+  const { signOut } = useAuth()
+
   return (
-    <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
-      <div className="min-h-screen bg-background">
-        <Sidebar />
-        <div className="lg:pl-64">
-          <Header />
-          <main className="p-4 lg:p-8">{children}</main>
-        </div>
+    <div className="min-h-screen bg-background">
+      <Sidebar />
+      <div className="lg:pl-64">
+        <Header onMenuClick={() => setMobileNavOpen(true)} />
+        <main className="p-4 lg:p-8">{children}</main>
       </div>
-    </ThemeProvider>
+
+      {mobileNavOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation menu">
+          <div
+            className="absolute inset-0 bg-background/80 backdrop-blur-sm"
+            onClick={() => setMobileNavOpen(false)}
+          />
+          <aside className="absolute left-0 top-0 h-full w-64 border-r bg-card">
+            <div className="flex h-full flex-col">
+              <div className="flex h-16 items-center justify-between border-b px-4">
+                <Link
+                  href="/dashboard"
+                  onClick={() => setMobileNavOpen(false)}
+                  className="flex items-center gap-2 font-bold text-xl text-primary"
+                >
+                  ProductShot AI
+                </Link>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setMobileNavOpen(false)}
+                  aria-label="Close navigation menu"
+                >
+                  <X className="h-5 w-5" />
+                </Button>
+              </div>
+              <nav className="flex-1 space-y-1 p-4" aria-label="Main navigation">
+                <DashboardNavLinks onNavigate={() => setMobileNavOpen(false)} />
+              </nav>
+              <div className="border-t p-4">
+                <Button
+                  variant="ghost"
+                  className="w-full justify-start gap-3 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                  onClick={() => signOut()}
+                >
+                  <LogOut className="h-5 w-5" />
+                  Sign Out
+                </Button>
+              </div>
+            </div>
+          </aside>
+        </div>
+      )}
+    </div>
   )
 }

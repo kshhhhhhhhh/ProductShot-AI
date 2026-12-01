@@ -1,5 +1,6 @@
 "use client"
 
+import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -37,6 +38,10 @@ const demoCategories = [
 ]
 
 export function Demo() {
+  // Which category is currently showing its original ("before") image.
+  // Hover on desktop, tap on mobile.
+  const [showingBefore, setShowingBefore] = useState<string | null>(null)
+
   return (
     <section className="py-20 lg:py-32 bg-muted/30">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
@@ -45,12 +50,12 @@ export function Demo() {
             See the <span className="text-primary">magic</span> in action
           </h2>
           <p className="mt-4 text-lg text-muted-foreground">
-            Real examples of AI-generated backgrounds. Hover to see the original.
+            Real examples of AI-generated backgrounds. Hover or tap an image to see the original.
           </p>
         </div>
 
         <Tabs defaultValue="studio" className="w-full">
-          <TabsList className="grid w-full grid-cols-4 mb-8">
+          <TabsList className="grid w-full grid-cols-2 sm:grid-cols-4 mb-8">
             {demoCategories.map((cat) => (
               <TabsTrigger key={cat.id} value={cat.id}>
                 {cat.label}
@@ -76,16 +81,23 @@ export function Demo() {
                 <div className="relative">
                   <Card className="overflow-hidden">
                     <CardContent className="p-0">
-                      <div className="relative aspect-square">
+                      <div
+                        className="relative aspect-square cursor-pointer"
+                        onMouseEnter={() => setShowingBefore(cat.id)}
+                        onMouseLeave={() => setShowingBefore(null)}
+                        onClick={() =>
+                          setShowingBefore((prev) => (prev === cat.id ? null : cat.id))
+                        }
+                      >
                         <img
-                          src={cat.after}
-                          alt={`${cat.label} AI generated`}
+                          src={showingBefore === cat.id ? cat.before : cat.after}
+                          alt={`${cat.label} ${showingBefore === cat.id ? "original" : "AI generated"}`}
                           className="w-full h-full object-cover transition-opacity duration-300"
                         />
                         <div className="absolute inset-0 bg-gradient-to-t from-background/80 to-transparent" />
                         <div className="absolute bottom-4 left-4 right-4 flex justify-between">
                           <span className="bg-primary/90 text-primary-foreground px-3 py-1 rounded-full text-sm font-medium">
-                            AI Generated
+                            {showingBefore === cat.id ? "Original" : "AI Generated"}
                           </span>
                           <Sparkles className="h-5 w-5 text-primary" />
                         </div>

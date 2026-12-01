@@ -6,7 +6,7 @@ export default function SignUpPage() {
       routing="path"
       path="/sign-up"
       signInUrl="/sign-in"
-      redirectUrl="/dashboard"
+      fallbackRedirectUrl="/dashboard"
       appearance={{
         elements: {
           formButtonPrimary: "bg-primary hover:bg-primary/90 text-primary-foreground",
