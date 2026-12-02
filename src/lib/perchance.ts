@@ -77,6 +77,7 @@ export interface PerchanceJob {
   seed?: number
   guidanceScale?: number
   client: string
+  name: string
   token: string
 }
 
@@ -103,6 +104,9 @@ export function buildPerchanceJob(input: PerchanceJobInput, config: PerchanceCon
     howMany: input.howMany,
     shape: input.shape,
     client: "productshot-ai",
+    // Every job example in the bridge's docs carries a `name` — include it
+    // so the bridge never ignores the job for missing it.
+    name: "ProductShot AI",
     token: config.token,
   }
   if (input.negativePrompt) job.negativePrompt = input.negativePrompt
@@ -123,6 +127,8 @@ function extractImageUrls(event: Record<string, unknown>): string[] {
   pushUrl(event.url)
   pushUrl(event.imageUrl)
   pushUrl(event.image)
+  pushUrl(event.src)
+  pushUrl(event.image_url)
   const images = event.images
   if (Array.isArray(images)) {
     for (const item of images) {
@@ -131,12 +137,19 @@ function extractImageUrls(event: Record<string, unknown>): string[] {
         const obj = item as Record<string, unknown>
         pushUrl(obj.url)
         pushUrl(obj.imageUrl)
+        pushUrl(obj.src)
       }
     }
   }
   const result = event.result
   if (result && typeof result === "object") {
     urls.push(...extractImageUrls(result as Record<string, unknown>))
+  }
+  // Some bridges nest the payload under `data` instead of `result`.
+  const data = event.data
+  if (typeof data === "string") pushUrl(data)
+  else if (data && typeof data === "object") {
+    urls.push(...extractImageUrls(data as Record<string, unknown>))
   }
   return urls
 }
@@ -202,6 +215,7 @@ export async function runPerchanceJob(
       if (settled) return
       settled = true
       clearInterval(ticker)
+      clearTimeout(ackHintTimer)
       try {
         client.end(true)
       } catch {
@@ -231,6 +245,15 @@ export async function runPerchanceJob(
         }
       }
     }, 1000)
+
+    // Early hint: if the bridge hasn't answered after 20s, say so — the
+    // user shouldn't stare at "waiting…" for the full timeout (up to
+    // 4 minutes for 4 images) wondering whether the bridge tabs are open.
+    const ackHintTimer = setTimeout(() => {
+      if (!settled && !sawAck) {
+        callbacks.onStatus?.("Still no answer from the bridge — check the bridge tabs are open and connected, then try again.")
+      }
+    }, 20_000)
 
     client.on("error", (err) => {
       // mqtt.js requires an error listener or it throws. Before the first
@@ -274,8 +297,15 @@ export async function runPerchanceJob(
       } catch {
         return
       }
-      // Only events for this job (other tabs/users may share the topic).
-      if (event.id !== job.id) return
+      // Only events for this job. The bridge's response format is not
+      // fully documented, so accept the id under any common key — and
+      // accept events with no id at all (this response topic is the
+      // bridge's own channel). Only ignore an event whose id is present
+      // and belongs to another job. The old strict `event.id` check
+      // silently dropped every event when the bridge echoed the id
+      // under a different key (or not at all), so no image ever showed.
+      const eventId = event.id ?? event.jobId ?? event.requestId
+      if (typeof eventId === "string" && eventId !== "" && eventId !== job.id) return
 
       const kind = eventKind(event)
 

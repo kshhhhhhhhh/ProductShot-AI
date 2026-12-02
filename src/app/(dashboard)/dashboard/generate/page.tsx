@@ -50,6 +50,33 @@ export default function GeneratePage() {
   const [perchanceStatus, setPerchanceStatus] = useState<string | null>(null)
   const previewUrlRef = useRef<string | null>(null)
   const pollCancelledRef = useRef(false)
+  const resultsRef = useRef<HTMLDivElement | null>(null)
+  // The background style's scene text currently embedded in the prompt
+  // textarea (put there by a style click). Tracked so switching styles
+  // replaces the old scene text instead of stacking scene after scene.
+  const embeddedStylePromptRef = useRef<string>("")
+
+  // Clicking a background style visibly fills the Product Prompt field
+  // with that style's scene text — the style buttons exist for this.
+  // If the prompt already holds a scene (from an earlier style click),
+  // swap it out for the new one; the user's own product description
+  // stays untouched.
+  const handleStyleClick = useCallback((style: (typeof BACKGROUND_STYLES)[number]) => {
+    const stripSceneText = (text: string) => {
+      let next = text
+      for (const s of BACKGROUND_STYLES) {
+        if (next.includes(s.prompt)) next = next.split(s.prompt).join("")
+      }
+      // Clean up commas/spaces left behind by the removal.
+      return next.replace(/,\s*,/g, ",").replace(/^\s*,\s*/, "").replace(/\s*,\s*$/, "").trim()
+    }
+    setSettings((prev) => {
+      const base = stripSceneText(prev.prompt)
+      const nextPrompt = base ? `${base}, ${style.prompt}` : style.prompt
+      embeddedStylePromptRef.current = style.prompt
+      return { ...prev, prompt: nextPrompt, backgroundStyle: style.id }
+    })
+  }, [])
 
   // Revoke the preview object URL and stop polling when leaving the page.
   useEffect(() => {
@@ -100,10 +127,11 @@ export default function GeneratePage() {
 
     // Perchance is text-to-image: the uploaded photo is NOT an input here.
     // The prompt must describe the product itself plus the chosen scene.
+    // The prompt field already contains the scene text — clicking a
+    // background style writes it into the textarea — so use the field
+    // as-is and only fall back to the style scene when it is empty.
     const style = BACKGROUND_STYLES.find((s) => s.id === settings.backgroundStyle) ?? BACKGROUND_STYLES[0]
-    const prompt = settings.prompt.trim()
-      ? `${settings.prompt.trim()}, ${style.prompt}`
-      : style.prompt
+    const prompt = settings.prompt.trim() || style.prompt
 
     const job = buildPerchanceJob(
       {
@@ -129,7 +157,15 @@ export default function GeneratePage() {
       // response topic, then publishes the job — one call, no race.
       const urls = await runPerchanceJob(job, config, {
         onImage: (url, count) => {
-          setResults((prev) => (prev.includes(url) ? prev : [...prev, url]))
+          setResults((prev) => {
+            const next = prev.includes(url) ? prev : [...prev, url]
+            // First image: bring the results into view — they render
+            // below the form, so without this the user never sees them.
+            if (prev.length === 0 && next.length > 0) {
+              requestAnimationFrame(() => resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }))
+            }
+            return next
+          })
           setProgress(Math.min(99, Math.round((count / job.howMany) * 100)))
           setPerchanceStatus(`Received ${count} of ${job.howMany} images…`)
         },
@@ -140,13 +176,16 @@ export default function GeneratePage() {
       if (urls.length > 0) {
         setProgress(100)
         setPerchanceStatus(null)
-        toast({ title: "Success!", description: `Your images are ready (${urls.length} image${urls.length === 1 ? "" : "s"})` })
+        toast({ title: "Success!", description: `Your images are ready (${urls.length} image${urls.length === 1 ? "" : "s"}) — no credits used.` })
       }
     } catch (error) {
       if (pollCancelledRef.current) return
+      // A failed generation never consumes credits: Perchance mode makes
+      // no server call and writes nothing anywhere, so there is nothing
+      // to refund — say so plainly.
       toast({
         title: "Generation failed",
-        description: error instanceof Error ? error.message : "Something went wrong",
+        description: `${error instanceof Error ? error.message : "Something went wrong"} No credits were used.`,
         variant: "destructive",
       })
     } finally {
@@ -288,8 +327,16 @@ export default function GeneratePage() {
         </div>
         <div className="flex items-center gap-4">
           <span className="text-sm text-muted-foreground">
-            {settings.numImages} {settings.numImages === 1 ? "image" : "images"} ·{" "}
-            {settings.numImages} {settings.numImages === 1 ? "credit" : "credits"} total
+            {perchanceEnabled ? (
+              <>
+                {settings.numImages} {settings.numImages === 1 ? "image" : "images"} · no credits used (Perchance bridge)
+              </>
+            ) : (
+              <>
+                {settings.numImages} {settings.numImages === 1 ? "image" : "images"} ·{" "}
+                {settings.numImages} {settings.numImages === 1 ? "credit" : "credits"} total
+              </>
+            )}
           </span>
         </div>
       </div>
@@ -369,7 +416,7 @@ export default function GeneratePage() {
                 {BACKGROUND_STYLES.map((style) => (
                   <button
                     key={style.id}
-                    onClick={() => setSettings(prev => ({ ...prev, backgroundStyle: style.id }))}
+                    onClick={() => handleStyleClick(style)}
                     className={`
                       relative aspect-square rounded-lg border-2 overflow-hidden transition-all
                       ${settings.backgroundStyle === style.id
@@ -387,12 +434,15 @@ export default function GeneratePage() {
                   </button>
                 ))}
               </div>
+              <p className="text-sm text-muted-foreground mt-3">
+                Click a style to add its scene to your prompt — switch styles to swap the scene.
+              </p>
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader>
-              <CardTitle>Custom Prompt (Optional)</CardTitle>
+              <CardTitle>{perchanceEnabled ? "Product Prompt" : "Custom Prompt (Optional)"}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
               <div>
@@ -402,7 +452,16 @@ export default function GeneratePage() {
                   className="mt-1 w-full min-h-[100px] rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                   placeholder={perchanceEnabled ? "Describe your product and the scene — e.g. 'a matte black water bottle on a white studio background, soft shadows'" : "Describe the ideal background, lighting, atmosphere..."}
                   value={settings.prompt}
-                  onChange={(e) => setSettings(prev => ({ ...prev, prompt: e.target.value }))}
+                  onChange={(e) => {
+                    const value = e.target.value
+                    // If the user deleted the scene text the style click
+                    // put in, forget it so the next style click appends
+                    // cleanly instead of trying to strip missing text.
+                    if (embeddedStylePromptRef.current && !value.includes(embeddedStylePromptRef.current)) {
+                      embeddedStylePromptRef.current = ""
+                    }
+                    setSettings(prev => ({ ...prev, prompt: value }))
+                  }}
                 />
               </div>
               <div>
@@ -526,7 +585,7 @@ export default function GeneratePage() {
       </div>
 
       {results.length > 0 && (
-        <Card>
+        <Card ref={resultsRef}>
           <CardHeader>
             <div className="flex items-center justify-between">
               <CardTitle>Generated Results</CardTitle>
