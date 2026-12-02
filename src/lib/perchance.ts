@@ -33,20 +33,31 @@ export interface PerchanceConfig {
   requestTopic: string
   responseTopic: string
   token: string
-  brokerUrl: string
+  /** MQTT brokers to try in order. The bridge tabs stay connected to all of them. */
+  brokerUrls: string[]
 }
 
-/** Public EMQX broker, secure WebSocket — one of the brokers the bridge connects to. */
-const DEFAULT_BROKER_URL = "wss://broker.emqx.io:8084/mqtt"
+/**
+ * Public brokers, in order. The bridge tabs stay connected to ALL of them
+ * (the bridge's own log shows connections to emqx, hivemq and mosquitto),
+ * so the app tries each in turn until one connects — if the user's network
+ * blocks one broker, another still reaches the bridge.
+ */
+const DEFAULT_BROKER_URLS = [
+  "wss://broker.emqx.io:8084/mqtt",
+  "wss://broker.hivemq.com:8884/mqtt",
+  "wss://test.mosquitto.org:8081/mqtt",
+]
 
 export function getPerchanceConfig(): PerchanceConfig | null {
   const requestTopic = (process.env.NEXT_PUBLIC_PERCHANCE_REQUEST_TOPIC || "").trim()
   const responseTopic = (process.env.NEXT_PUBLIC_PERCHANCE_RESPONSE_TOPIC || "").trim()
   const token = (process.env.NEXT_PUBLIC_PERCHANCE_TOKEN || "").trim()
-  const brokerUrl = (process.env.NEXT_PUBLIC_PERCHANCE_MQTT_URL || DEFAULT_BROKER_URL).trim().replace(/\/$/, "")
+  const brokerOverride = (process.env.NEXT_PUBLIC_PERCHANCE_MQTT_URL || "").trim().replace(/\/$/, "")
+  const brokerUrls = brokerOverride ? [brokerOverride] : [...DEFAULT_BROKER_URLS]
 
   if (!requestTopic || !responseTopic || !token) return null
-  return { requestTopic, responseTopic, token, brokerUrl }
+  return { requestTopic, responseTopic, token, brokerUrls }
 }
 
 export function isPerchanceConfigured(): boolean {
@@ -126,9 +137,23 @@ function extractImageUrls(event: Record<string, unknown>): string[] {
   }
   pushUrl(event.url)
   pushUrl(event.imageUrl)
+  pushUrl(event.imageURL)
   pushUrl(event.image)
   pushUrl(event.src)
   pushUrl(event.image_url)
+  pushUrl(event.output)
+  const outputs = event.outputs
+  if (Array.isArray(outputs)) {
+    for (const item of outputs) {
+      if (typeof item === "string") pushUrl(item)
+      else if (item && typeof item === "object") {
+        const obj = item as Record<string, unknown>
+        pushUrl(obj.url)
+        pushUrl(obj.imageUrl)
+        pushUrl(obj.src)
+      }
+    }
+  }
   const images = event.images
   if (Array.isArray(images)) {
     for (const item of images) {
@@ -203,13 +228,12 @@ export async function runPerchanceJob(
     let sawAck = false
     let connected = false
     let settled = false
-
-    const client = mqtt.connect(config.brokerUrl, {
-      clientId: `productshot-ai-${Math.random().toString(36).slice(2, 10)}`,
-      connectTimeout: 10_000,
-      reconnectPeriod: 2_000,
-      clean: true,
-    })
+    // The MQTT client for the broker that answered (set once connected).
+    // Declared here so finish() can tear it down.
+    let client: ReturnType<typeof mqtt.connect> | null = null
+    // Guard so a reconnect re-subscribes but never re-publishes the job
+    // (the bridge dedupes by job id).
+    let published = false
 
     const finish = (error?: Error) => {
       if (settled) return
@@ -217,7 +241,7 @@ export async function runPerchanceJob(
       clearInterval(ticker)
       clearTimeout(ackHintTimer)
       try {
-        client.end(true)
+        client?.end(true)
       } catch {
         // Ignore errors while tearing down.
       }
@@ -255,29 +279,37 @@ export async function runPerchanceJob(
       }
     }, 20_000)
 
-    client.on("error", (err) => {
-      // mqtt.js requires an error listener or it throws. Before the first
-      // connect, an error means the broker is unreachable — fail fast
-      // instead of waiting out the whole timeout. After connecting,
-      // reconnects are automatic, so transient errors are ignored.
-      if (!connected && !settled) {
-        fail(
-          `Could not reach the Perchance bridge (could not connect to the MQTT broker: ${err.message || "connection failed"})`
-        )
-      }
-    })
+    // Attach the run's handlers to a connected client. The client is
+    // created by tryBrokers below (one attempt per broker, first connect wins).
+    const attachClient = (c: ReturnType<typeof mqtt.connect>) => {
+      client = c
+      c.on("error", (err) => {
+        // mqtt.js requires an error listener or it throws. Before the first
+        // connect, an error means the broker is unreachable — fail fast
+        // instead of waiting out the whole timeout. After connecting,
+        // reconnects are automatic, so transient errors are ignored.
+        if (!connected && !settled) {
+          fail(
+            `Could not reach the Perchance bridge (could not connect to the MQTT broker: ${err.message || "connection failed"})`
+          )
+        }
+      })
 
-    client.on("connect", () => {
+    c.on("connect", () => {
       connected = true
       callbacks.onStatus?.("Connected to the bridge — sending job…")
-      // Subscribe before publishing so the ack can't be missed.
-      client.subscribe(config.responseTopic, { qos: 0 }, (subErr) => {
+      // Subscribe before publishing so the ack can't be missed. On a
+      // reconnect, re-subscribe but do NOT re-publish — the job was
+      // already sent (the bridge dedupes by job id).
+      c.subscribe(config.responseTopic, { qos: 0 }, (subErr) => {
         if (settled) return
         if (subErr) {
           fail(`Could not reach the Perchance bridge (could not subscribe: ${subErr.message || "subscribe failed"})`)
           return
         }
-        client.publish(config.requestTopic, JSON.stringify(job), { qos: 0 }, (pubErr) => {
+        if (published) return
+        published = true
+        c.publish(config.requestTopic, JSON.stringify(job), { qos: 0 }, (pubErr) => {
           if (settled) return
           if (pubErr) {
             fail(`Could not reach the Perchance bridge (could not send the job: ${pubErr.message || "publish failed"})`)
@@ -288,13 +320,23 @@ export async function runPerchanceJob(
       })
     })
 
-    client.on("message", (topic, payload) => {
+    c.on("message", (topic, payload) => {
       if (settled || topic !== config.responseTopic) return
 
       let event: Record<string, unknown>
       try {
         event = JSON.parse(payload.toString()) as Record<string, unknown>
       } catch {
+        // Not JSON — a bridge may publish a bare image URL instead of an
+        // event object. Treat the raw text as a possible URL.
+        const raw = payload.toString()
+        if (raw.startsWith("http") || raw.startsWith("data:image/")) {
+          if (!received.includes(raw)) {
+            received.push(raw)
+            callbacks.onImage(raw, received.length)
+          }
+          if (received.length >= job.howMany) finish()
+        }
         return
       }
       // Only events for this job. The bridge's response format is not
@@ -350,5 +392,58 @@ export async function runPerchanceJob(
         (kind === "results" && received.length > 0)
       if (isComplete || received.length >= job.howMany) finish()
     })
+    }
+
+    // Try each broker in turn until one connects. The attempt client is
+    // force-closed if it errors or takes too long, so a dead broker
+    // can't stall the run.
+    const tryBrokers = async () => {
+      for (const brokerUrl of config.brokerUrls) {
+        if (settled) return
+        const attempt = mqtt.connect(brokerUrl, {
+          clientId: `productshot-ai-${Math.random().toString(36).slice(2, 10)}`,
+          connectTimeout: 8_000,
+          reconnectPeriod: 2_000,
+          clean: true,
+        })
+        const connectedClient = await new Promise<ReturnType<typeof mqtt.connect> | null>((resolveAttempt) => {
+          const timer = setTimeout(() => {
+            attempt.removeAllListeners("error")
+            attempt.removeAllListeners("connect")
+            try {
+              attempt.end(true)
+            } catch {
+              // Ignore errors while tearing down.
+            }
+            resolveAttempt(null)
+          }, 8_000)
+          const onAttemptError = () => {
+            clearTimeout(timer)
+            attempt.removeAllListeners("connect")
+            try {
+              attempt.end(true)
+            } catch {
+              // Ignore errors while tearing down.
+            }
+            resolveAttempt(null)
+          }
+          const onAttemptConnect = () => {
+            clearTimeout(timer)
+            attempt.removeAllListeners("error")
+            resolveAttempt(attempt)
+          }
+          attempt.once("connect", onAttemptConnect)
+          attempt.once("error", onAttemptError)
+        })
+        if (connectedClient) {
+          attachClient(connectedClient)
+          return
+        }
+      }
+      if (!settled) {
+        fail("Could not reach the Perchance bridge (could not connect to the MQTT broker: connection failed)")
+      }
+    }
+    tryBrokers()
   })
 }

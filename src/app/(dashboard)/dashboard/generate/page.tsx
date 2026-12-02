@@ -36,6 +36,12 @@ const defaultSettings: GenerationSettings = {
   seed: -1,
 }
 
+// Build marker shown on the Generate page so the user (and we) can see
+// exactly which deployed version the browser is actually running. Bump
+// on every fix: if it shows an older value, the tab is running stale JS
+// from a previous deployment and needs a hard refresh (Ctrl+Shift+R).
+const BUILD_VERSION = "2026-12-02-flowfix-2"
+
 export default function GeneratePage() {
   const [image, setImage] = useState<File | null>(null)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
@@ -51,6 +57,7 @@ export default function GeneratePage() {
   const previewUrlRef = useRef<string | null>(null)
   const pollCancelledRef = useRef(false)
   const resultsRef = useRef<HTMLDivElement | null>(null)
+  const promptCardRef = useRef<HTMLDivElement | null>(null)
   // The background style's scene text currently embedded in the prompt
   // textarea (put there by a style click). Tracked so switching styles
   // replaces the old scene text instead of stacking scene after scene.
@@ -76,6 +83,10 @@ export default function GeneratePage() {
       embeddedStylePromptRef.current = style.prompt
       return { ...prev, prompt: nextPrompt, backgroundStyle: style.id }
     })
+    // Immediate feedback: the user sees the click registered, and the
+    // prompt box scrolls into view so the filled text is visible.
+    toast({ title: "Scene added", description: `${style.name} scene added to your prompt — see the Product Prompt box below.` })
+    requestAnimationFrame(() => promptCardRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }))
   }, [])
 
   // Revoke the preview object URL and stop polling when leaving the page.
@@ -326,6 +337,7 @@ export default function GeneratePage() {
           </p>
         </div>
         <div className="flex items-center gap-4">
+          <span className="text-xs text-muted-foreground">build {BUILD_VERSION}</span>
           <span className="text-sm text-muted-foreground">
             {perchanceEnabled ? (
               <>
@@ -440,7 +452,7 @@ export default function GeneratePage() {
             </CardContent>
           </Card>
 
-          <Card>
+          <Card ref={promptCardRef}>
             <CardHeader>
               <CardTitle>{perchanceEnabled ? "Product Prompt" : "Custom Prompt (Optional)"}</CardTitle>
             </CardHeader>
