@@ -40,7 +40,7 @@ const defaultSettings: GenerationSettings = {
 // exactly which deployed version the browser is actually running. Bump
 // on every fix: if it shows an older value, the tab is running stale JS
 // from a previous deployment and needs a hard refresh (Ctrl+Shift+R).
-const BUILD_VERSION = "2026-12-02-flowfix-2"
+const BUILD_VERSION = "2026-12-02-bridgefix-1"
 
 export default function GeneratePage() {
   const [image, setImage] = useState<File | null>(null)

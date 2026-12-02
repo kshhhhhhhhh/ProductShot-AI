@@ -27,6 +27,17 @@
  * parser below is deliberately defensive — it accepts the documented event
  * kinds (ack, progress, image, results, error, complete/status) in the
  * common shapes and ignores anything it does not recognise.
+ *
+ * NOTE on the MQTT "connect" race (fixed 2026-12-02): mqtt.js emits
+ * "connect" exactly once per CONNACK, and the broker-trying code already
+ * consumes that first emission with once("connect"). A "connect" handler
+ * registered afterwards NEVER fires on a stable connection — it only
+ * fires on a later reconnect. The old code put subscribe + publish
+ * inside such a handler, so on a stable connection the job was NEVER
+ * sent and every generation sat at "Generating... 0%" until timeout.
+ * The fix: subscribe + publish immediately on the already-connected
+ * client; the "connect" handler exists only for reconnects (re-subscribe,
+ * never re-publish).
  */
 
 export interface PerchanceConfig {
@@ -102,10 +113,11 @@ export interface PerchanceJobInput {
 }
 
 function newJobId(): string {
-  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
-    return crypto.randomUUID()
-  }
-  return `job-${Date.now()}-${Math.floor(Math.random() * 1e9)}`
+  // Match the bridge's own job-id format ("job-098d59dd"): "job-" plus
+  // 8 lowercase hex chars. A UUID would probably work, but the bridge's
+  // examples and its own test jobs all use this shape, so use it.
+  const hex = Array.from({ length: 8 }, () => Math.floor(Math.random() * 16).toString(16)).join("")
+  return `job-${hex}`
 }
 
 export function buildPerchanceJob(input: PerchanceJobInput, config: PerchanceConfig): PerchanceJob {
@@ -142,6 +154,10 @@ function extractImageUrls(event: Record<string, unknown>): string[] {
   pushUrl(event.src)
   pushUrl(event.image_url)
   pushUrl(event.output)
+  pushUrl(event.downloadUrl)
+  pushUrl(event.link)
+  pushUrl(event.href)
+  pushUrl(event.uri)
   const outputs = event.outputs
   if (Array.isArray(outputs)) {
     for (const item of outputs) {
@@ -151,6 +167,22 @@ function extractImageUrls(event: Record<string, unknown>): string[] {
         pushUrl(obj.url)
         pushUrl(obj.imageUrl)
         pushUrl(obj.src)
+      }
+    }
+  }
+  // "results" is one of the bridge's documented event kinds — a results
+  // event may carry its URLs under a `results` array (strings or objects).
+  const results = event.results
+  if (Array.isArray(results)) {
+    for (const item of results) {
+      if (typeof item === "string") pushUrl(item)
+      else if (item && typeof item === "object") {
+        const obj = item as Record<string, unknown>
+        pushUrl(obj.url)
+        pushUrl(obj.imageUrl)
+        pushUrl(obj.imageURL)
+        pushUrl(obj.src)
+        pushUrl(obj.image_url)
       }
     }
   }
@@ -175,6 +207,12 @@ function extractImageUrls(event: Record<string, unknown>): string[] {
   if (typeof data === "string") pushUrl(data)
   else if (data && typeof data === "object") {
     urls.push(...extractImageUrls(data as Record<string, unknown>))
+  }
+  // ... or under `payload`.
+  const payload = event.payload
+  if (typeof payload === "string") pushUrl(payload)
+  else if (payload && typeof payload === "object") {
+    urls.push(...extractImageUrls(payload as Record<string, unknown>))
   }
   return urls
 }
@@ -279,28 +317,11 @@ export async function runPerchanceJob(
       }
     }, 20_000)
 
-    // Attach the run's handlers to a connected client. The client is
-    // created by tryBrokers below (one attempt per broker, first connect wins).
-    const attachClient = (c: ReturnType<typeof mqtt.connect>) => {
-      client = c
-      c.on("error", (err) => {
-        // mqtt.js requires an error listener or it throws. Before the first
-        // connect, an error means the broker is unreachable — fail fast
-        // instead of waiting out the whole timeout. After connecting,
-        // reconnects are automatic, so transient errors are ignored.
-        if (!connected && !settled) {
-          fail(
-            `Could not reach the Perchance bridge (could not connect to the MQTT broker: ${err.message || "connection failed"})`
-          )
-        }
-      })
-
-    c.on("connect", () => {
-      connected = true
-      callbacks.onStatus?.("Connected to the bridge — sending job…")
-      // Subscribe before publishing so the ack can't be missed. On a
-      // reconnect, re-subscribe but do NOT re-publish — the job was
-      // already sent (the bridge dedupes by job id).
+    // Subscribe to the response topic, then publish the job — but only
+    // publish once, even if the client reconnects later (the bridge
+    // dedupes by job id, and a duplicate publish would double-generate).
+    const subscribeAndMaybePublish = (c: ReturnType<typeof mqtt.connect>) => {
+      if (settled) return
       c.subscribe(config.responseTopic, { qos: 0 }, (subErr) => {
         if (settled) return
         if (subErr) {
@@ -309,6 +330,7 @@ export async function runPerchanceJob(
         }
         if (published) return
         published = true
+        callbacks.onStatus?.("Connected to the bridge — sending job…")
         c.publish(config.requestTopic, JSON.stringify(job), { qos: 0 }, (pubErr) => {
           if (settled) return
           if (pubErr) {
@@ -318,80 +340,113 @@ export async function runPerchanceJob(
           callbacks.onStatus?.("Job sent — waiting for the bridge…")
         })
       })
-    })
+    }
 
-    c.on("message", (topic, payload) => {
-      if (settled || topic !== config.responseTopic) return
+    // Attach the run's handlers to a connected client. The client is
+    // created by tryBrokers below (one attempt per broker, first connect wins).
+    //
+    // CRITICAL: do NOT wait for another "connect" event here. mqtt.js
+    // emits "connect" exactly once per CONNACK, and tryBrokers already
+    // consumed the first one with once("connect") — a handler registered
+    // afterwards NEVER fires on a stable connection (only on a later
+    // reconnect). The old code put subscribe + publish inside such a
+    // handler, so the job was never sent and every generation sat at
+    // "Generating... 0%" until timeout. Subscribe + publish immediately
+    // on the already-connected client instead; the "connect" handler
+    // below exists only for reconnects.
+    const attachClient = (c: ReturnType<typeof mqtt.connect>) => {
+      client = c
+      connected = true
+      c.on("error", () => {
+        // mqtt.js requires an error listener or it throws. After
+        // connecting, errors are transient — reconnects are automatic
+        // and the "connect" handler below re-subscribes — so never fail
+        // the run here. (Before the first connect, tryBrokers handles
+        // failure with its own fast-fail path.)
+      })
 
-      let event: Record<string, unknown>
-      try {
-        event = JSON.parse(payload.toString()) as Record<string, unknown>
-      } catch {
-        // Not JSON — a bridge may publish a bare image URL instead of an
-        // event object. Treat the raw text as a possible URL.
-        const raw = payload.toString()
-        if (raw.startsWith("http") || raw.startsWith("data:image/")) {
-          if (!received.includes(raw)) {
-            received.push(raw)
-            callbacks.onImage(raw, received.length)
+      c.on("connect", () => {
+        // Reconnect only (the first connect was already consumed by
+        // tryBrokers): re-subscribe so events keep arriving, but do NOT
+        // re-publish — the job was already sent.
+        subscribeAndMaybePublish(c)
+      })
+
+      c.on("message", (topic, payload) => {
+        if (settled || topic !== config.responseTopic) return
+
+        let event: Record<string, unknown>
+        try {
+          event = JSON.parse(payload.toString()) as Record<string, unknown>
+        } catch {
+          // Not JSON — a bridge may publish a bare image URL instead of an
+          // event object. Treat the raw text as a possible URL.
+          const raw = payload.toString()
+          if (raw.startsWith("http") || raw.startsWith("data:image/")) {
+            if (!received.includes(raw)) {
+              received.push(raw)
+              callbacks.onImage(raw, received.length)
+            }
+            if (received.length >= job.howMany) finish()
           }
-          if (received.length >= job.howMany) finish()
+          return
         }
-        return
-      }
-      // Only events for this job. The bridge's response format is not
-      // fully documented, so accept the id under any common key — and
-      // accept events with no id at all (this response topic is the
-      // bridge's own channel). Only ignore an event whose id is present
-      // and belongs to another job. The old strict `event.id` check
-      // silently dropped every event when the bridge echoed the id
-      // under a different key (or not at all), so no image ever showed.
-      const eventId = event.id ?? event.jobId ?? event.requestId
-      if (typeof eventId === "string" && eventId !== "" && eventId !== job.id) return
+        // Only events for this job. The bridge's response format is not
+        // fully documented, so accept the id under any common key — and
+        // accept events with no id at all (this response topic is the
+        // bridge's own channel). Only ignore an event whose id is present
+        // and belongs to another job. The old strict `event.id` check
+        // silently dropped every event when the bridge echoed the id
+        // under a different key (or not at all), so no image ever showed.
+        const eventId = event.id ?? event.jobId ?? event.requestId
+        if (typeof eventId === "string" && eventId !== "" && eventId !== job.id) return
 
-      const kind = eventKind(event)
+        const kind = eventKind(event)
 
-      if (kind === "error" || (kind === "" && eventError(event))) {
-        const message = eventError(event) || "The Perchance bridge reported an error."
-        callbacks.onError?.(message)
-        fail(message)
-        return
-      }
-
-      if (kind === "ack" || kind === "status" || kind === "queued") {
-        if (!sawAck) {
-          sawAck = true
-          callbacks.onStatus?.("Bridge accepted the job — generating…")
+        if (kind === "error" || (kind === "" && eventError(event))) {
+          const message = eventError(event) || "The Perchance bridge reported an error."
+          callbacks.onError?.(message)
+          fail(message)
+          return
         }
-        return
-      }
 
-      if (kind === "progress") {
-        const detail =
-          typeof event.message === "string"
-            ? event.message
-            : typeof event.progress === "number"
-              ? `Generating… ${Math.round(event.progress * 100)}%`
-              : "Generating…"
-        callbacks.onStatus?.(detail)
-        return
-      }
-
-      const urls = extractImageUrls(event)
-      for (const url of urls) {
-        if (!received.includes(url)) {
-          received.push(url)
-          callbacks.onImage(url, received.length)
+        if (kind === "ack" || kind === "status" || kind === "queued") {
+          if (!sawAck) {
+            sawAck = true
+            callbacks.onStatus?.("Bridge accepted the job — generating…")
+          }
+          return
         }
-      }
 
-      const isComplete =
-        event.complete === true ||
-        kind === "complete" ||
-        kind === "done" ||
-        (kind === "results" && received.length > 0)
-      if (isComplete || received.length >= job.howMany) finish()
-    })
+        if (kind === "progress") {
+          const detail =
+            typeof event.message === "string"
+              ? event.message
+              : typeof event.progress === "number"
+                ? `Generating… ${Math.round(event.progress * 100)}%`
+                : "Generating…"
+          callbacks.onStatus?.(detail)
+          return
+        }
+
+        const urls = extractImageUrls(event)
+        for (const url of urls) {
+          if (!received.includes(url)) {
+            received.push(url)
+            callbacks.onImage(url, received.length)
+          }
+        }
+
+        const isComplete =
+          event.complete === true ||
+          kind === "complete" ||
+          kind === "done" ||
+          (kind === "results" && received.length > 0)
+        if (isComplete || received.length >= job.howMany) finish()
+      })
+
+      // The client is already connected — subscribe and publish now.
+      subscribeAndMaybePublish(c)
     }
 
     // Try each broker in turn until one connects. The attempt client is
