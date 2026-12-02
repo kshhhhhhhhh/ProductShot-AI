@@ -12,7 +12,7 @@ import { Progress } from "@/components/ui/progress"
 import { toast } from "@/hooks/use-toast"
 import { Image, Sparkles, Loader2, X, Plus, Minus, Download, Copy } from "lucide-react"
 import { BACKGROUND_STYLES } from "@/lib/replicate"
-import { getPerchanceConfig, isPerchanceConfigured, buildPerchanceJob, runPerchanceJob, aspectRatioToShape } from "@/lib/perchance"
+import { getPerchanceConfig, isPerchanceConfigured, buildPerchanceJob, runPerchanceJob, aspectRatioToShape, type PerchanceDiagnostics } from "@/lib/perchance"
 
 interface GenerationSettings {
   prompt: string
@@ -40,7 +40,7 @@ const defaultSettings: GenerationSettings = {
 // exactly which deployed version the browser is actually running. Bump
 // on every fix: if it shows an older value, the tab is running stale JS
 // from a previous deployment and needs a hard refresh (Ctrl+Shift+R).
-const BUILD_VERSION = "2026-12-02-bridgefix-1"
+const BUILD_VERSION = "2026-12-02-bridgefix-2"
 
 export default function GeneratePage() {
   const [image, setImage] = useState<File | null>(null)
@@ -54,6 +54,14 @@ export default function GeneratePage() {
   // Perchance bridge (initial version) — browser-side generation, no keys.
   const [perchanceEnabled] = useState(() => isPerchanceConfigured())
   const [perchanceStatus, setPerchanceStatus] = useState<string | null>(null)
+  // A failed generation must NEVER fail silently (bridgefix-2): a toast
+  // alone was not enough — the 2026-12-02 live proof ended with the UI
+  // back at idle and no visible error. Keep the error on the page until
+  // the user dismisses it or starts a new generation.
+  const [perchanceError, setPerchanceError] = useState<string | null>(null)
+  // Live bridge diagnostics (broker, subscribed, published, last bridge
+  // event, dropped events) so a failed run shows where it stopped.
+  const [perchanceDiagnostics, setPerchanceDiagnostics] = useState<PerchanceDiagnostics | null>(null)
   const previewUrlRef = useRef<string | null>(null)
   const pollCancelledRef = useRef(false)
   const resultsRef = useRef<HTMLDivElement | null>(null)
@@ -161,6 +169,8 @@ export default function GeneratePage() {
     setResults([])
     setCurrentResultIndex(0)
     setPerchanceStatus("Sending job to the Perchance bridge…")
+    setPerchanceError(null)
+    setPerchanceDiagnostics(null)
     pollCancelledRef.current = false
 
     try {
@@ -181,22 +191,35 @@ export default function GeneratePage() {
           setPerchanceStatus(`Received ${count} of ${job.howMany} images…`)
         },
         onStatus: (message) => setPerchanceStatus(message),
+        onDiagnostic: (diagnostics) => setPerchanceDiagnostics(diagnostics),
         isCancelled: () => pollCancelledRef.current,
       })
       if (pollCancelledRef.current) return
       if (urls.length > 0) {
         setProgress(100)
         setPerchanceStatus(null)
+        setPerchanceError(null)
         toast({ title: "Success!", description: `Your images are ready (${urls.length} image${urls.length === 1 ? "" : "s"}) — no credits used.` })
+      } else {
+        // Defense in depth (bridgefix-2): a run that ends with no
+        // images must say so on the page. The old code silently
+        // returned to idle here — that is exactly what the 2026-12-02
+        // live proof showed, and it must never happen again.
+        setPerchanceError(
+          "The bridge finished but sent no images back. Check the bridge tabs are open and connected, then try again. No credits were used."
+        )
       }
     } catch (error) {
       if (pollCancelledRef.current) return
       // A failed generation never consumes credits: Perchance mode makes
       // no server call and writes nothing anywhere, so there is nothing
-      // to refund — say so plainly.
+      // to refund — say so plainly. The error stays on the page (not
+      // just a toast) until dismissed or retried.
+      const message = error instanceof Error ? error.message : "Something went wrong"
+      setPerchanceError(`${message} No credits were used.`)
       toast({
         title: "Generation failed",
-        description: `${error instanceof Error ? error.message : "Something went wrong"} No credits were used.`,
+        description: `${message} No credits were used.`,
         variant: "destructive",
       })
     } finally {
@@ -370,6 +393,68 @@ export default function GeneratePage() {
             engine&apos;s service keys.
           </p>
         </div>
+      )}
+
+      {perchanceEnabled && perchanceError && (
+        <div className="rounded-lg border border-destructive/50 bg-destructive/10 px-4 py-3 text-sm" role="alert">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="font-medium">Generation failed</p>
+              <p className="text-muted-foreground mt-1">{perchanceError}</p>
+            </div>
+            <Button variant="ghost" size="sm" onClick={() => setPerchanceError(null)}>
+              Dismiss
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {perchanceEnabled && perchanceDiagnostics && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Bridge connection</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-1 text-sm">
+            <p>
+              Broker: {perchanceDiagnostics.brokerHost ?? "not connected yet"}
+              {perchanceDiagnostics.stage ? ` · ${perchanceDiagnostics.stage}` : ""}
+            </p>
+            <p>
+              Subscribed: {perchanceDiagnostics.subscribed ? "yes" : "no"} · Job sent:{" "}
+              {perchanceDiagnostics.published ? "yes" : "no"} · Bridge answered:{" "}
+              {perchanceDiagnostics.sawAck ? "yes" : "no"} · Images received: {perchanceDiagnostics.receivedCount}
+            </p>
+            {perchanceDiagnostics.droppedEvents > 0 && (
+              <p>
+                Ignored {perchanceDiagnostics.droppedEvents} bridge event
+                {perchanceDiagnostics.droppedEvents === 1 ? "" : "s"} meant for another job.
+              </p>
+            )}
+            {perchanceDiagnostics.lastEventKind && (
+              <p>
+                Last bridge event: {perchanceDiagnostics.lastEventKind}
+                {perchanceDiagnostics.lastEventAt
+                  ? ` at ${new Date(perchanceDiagnostics.lastEventAt).toLocaleTimeString()}`
+                  : ""}
+              </p>
+            )}
+            {perchanceDiagnostics.brokerAttempts.length > 0 && (
+              <div className="pt-1">
+                {perchanceDiagnostics.brokerAttempts.map((attempt) => (
+                  <p key={attempt.broker} className="text-muted-foreground">
+                    {attempt.broker.replace("wss://", "")} — {attempt.result}
+                    {attempt.detail ? ` (${attempt.detail})` : ""}
+                  </p>
+                ))}
+              </div>
+            )}
+            {perchanceDiagnostics.lastEventSummary && (
+              <pre className="mt-2 max-h-32 overflow-auto whitespace-pre-wrap break-words rounded bg-muted p-2 text-xs text-muted-foreground">
+                {perchanceDiagnostics.lastEventSummary}
+              </pre>
+            )}
+          </CardContent>
+        </Card>
       )}
 
       <div className="grid gap-6 lg:grid-cols-3">

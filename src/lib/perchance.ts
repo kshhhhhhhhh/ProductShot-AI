@@ -38,6 +38,27 @@
  * The fix: subscribe + publish immediately on the already-connected
  * client; the "connect" handler exists only for reconnects (re-subscribe,
  * never re-publish).
+ *
+ * NOTE on the silent reset (fixed 2026-12-02, bridgefix-2): the live
+ * proof of 2026-12-02 14:30 IST ended with the generating UI silently
+ * returning to idle — no error, no images — at roughly 30–60s. A
+ * broker failure was ruled OUT as the cause: every fail() path shows a
+ * toast, and toasts in this app stay visible until dismissed, so the
+ * test would have seen one; the 4-minute deadline was also ruled out
+ * by the timing. The only path consistent with the evidence is
+ * runPerchanceJob RESOLVING with zero images: the message handler
+ * finished unconditionally on `complete === true` (or kind
+ * "complete"/"done") even with nothing received, and the page's
+ * `urls.length > 0` check then skipped every message. The bridge most
+ * likely DID answer — the images were probably dropped by the old
+ * single-key id check (the bridge may echo its own id in `id` and
+ * ours in `jobId`, or under `job_id`/`reqId`) and/or by URL shapes
+ * the old extractor missed (arrays under `data`/`result`, bare-string
+ * `images`). Fixes: accept an event when ANY id-like key matches;
+ * recursive URL extraction; a finish with zero images is now a
+ * loud failure, never a silent success; every failure now also
+ * writes a persistent on-page error and live diagnostics (broker,
+ * subscribed, published, last bridge event, dropped events).
  */
 
 export interface PerchanceConfig {
@@ -139,80 +160,56 @@ export function buildPerchanceJob(input: PerchanceJobInput, config: PerchanceCon
   return job
 }
 
-/** An image URL returned by the bridge, in any of the shapes it may use. */
-function extractImageUrls(event: Record<string, unknown>): string[] {
+/** Keys that carry an image URL, at any depth of the event object. */
+const IMAGE_URL_KEYS = new Set([
+  "url", "imageUrl", "imageURL", "image", "src", "image_url",
+  "output", "downloadUrl", "link", "href", "uri",
+])
+
+/** Keys that contain nested payloads (object, array, or bare string). */
+const CONTAINER_KEYS = new Set([
+  "outputs", "results", "images", "data", "result", "payload",
+])
+
+/**
+ * An image URL returned by the bridge, in any of the shapes it may use.
+ * Walks the event tree (max depth 6): URL-ish keys are collected at any
+ * depth, container keys are recursed into whatever shape they hold —
+ * object, array of strings/objects, or a bare string. Other keys are
+ * ignored on purpose: a stray "docs" or "source" link must never be
+ * mistaken for a generated image.
+ *
+ * NOTE (bridgefix-2): the old version only handled objects under
+ * `data`/`result`/`payload` and arrays under `outputs`/`results`/
+ * `images`. An array of URLs under `data`, or `images` as a bare
+ * string, was silently missed — and with the old unconditional
+ * finish-on-complete, the run then ended with zero images and no
+ * error at all.
+ */
+function extractImageUrls(value: unknown, depth = 0): string[] {
   const urls: string[] = []
-  const pushUrl = (value: unknown) => {
-    if (typeof value === "string" && (value.startsWith("http") || value.startsWith("data:image/"))) {
-      urls.push(value)
-    }
+  if (value == null || depth > 6) return urls
+  if (typeof value === "string") {
+    if (value.startsWith("http") || value.startsWith("data:image/")) urls.push(value)
+    return urls
   }
-  pushUrl(event.url)
-  pushUrl(event.imageUrl)
-  pushUrl(event.imageURL)
-  pushUrl(event.image)
-  pushUrl(event.src)
-  pushUrl(event.image_url)
-  pushUrl(event.output)
-  pushUrl(event.downloadUrl)
-  pushUrl(event.link)
-  pushUrl(event.href)
-  pushUrl(event.uri)
-  const outputs = event.outputs
-  if (Array.isArray(outputs)) {
-    for (const item of outputs) {
-      if (typeof item === "string") pushUrl(item)
-      else if (item && typeof item === "object") {
-        const obj = item as Record<string, unknown>
-        pushUrl(obj.url)
-        pushUrl(obj.imageUrl)
-        pushUrl(obj.src)
+  if (Array.isArray(value)) {
+    for (const item of value) urls.push(...extractImageUrls(item, depth + 1))
+    return urls
+  }
+  if (typeof value === "object") {
+    const obj = value as Record<string, unknown>
+    for (const [key, v] of Object.entries(obj)) {
+      if (IMAGE_URL_KEYS.has(key)) {
+        if (typeof v === "string") {
+          if (v.startsWith("http") || v.startsWith("data:image/")) urls.push(v)
+        } else {
+          urls.push(...extractImageUrls(v, depth + 1))
+        }
+      } else if (CONTAINER_KEYS.has(key)) {
+        urls.push(...extractImageUrls(v, depth + 1))
       }
     }
-  }
-  // "results" is one of the bridge's documented event kinds — a results
-  // event may carry its URLs under a `results` array (strings or objects).
-  const results = event.results
-  if (Array.isArray(results)) {
-    for (const item of results) {
-      if (typeof item === "string") pushUrl(item)
-      else if (item && typeof item === "object") {
-        const obj = item as Record<string, unknown>
-        pushUrl(obj.url)
-        pushUrl(obj.imageUrl)
-        pushUrl(obj.imageURL)
-        pushUrl(obj.src)
-        pushUrl(obj.image_url)
-      }
-    }
-  }
-  const images = event.images
-  if (Array.isArray(images)) {
-    for (const item of images) {
-      if (typeof item === "string") pushUrl(item)
-      else if (item && typeof item === "object") {
-        const obj = item as Record<string, unknown>
-        pushUrl(obj.url)
-        pushUrl(obj.imageUrl)
-        pushUrl(obj.src)
-      }
-    }
-  }
-  const result = event.result
-  if (result && typeof result === "object") {
-    urls.push(...extractImageUrls(result as Record<string, unknown>))
-  }
-  // Some bridges nest the payload under `data` instead of `result`.
-  const data = event.data
-  if (typeof data === "string") pushUrl(data)
-  else if (data && typeof data === "object") {
-    urls.push(...extractImageUrls(data as Record<string, unknown>))
-  }
-  // ... or under `payload`.
-  const payload = event.payload
-  if (typeof payload === "string") pushUrl(payload)
-  else if (payload && typeof payload === "object") {
-    urls.push(...extractImageUrls(payload as Record<string, unknown>))
   }
   return urls
 }
@@ -227,6 +224,74 @@ function eventError(event: Record<string, unknown>): string | null {
   return typeof raw === "string" && raw ? raw : null
 }
 
+/**
+ * Does this bridge event belong to our job?
+ *
+ * Accept if ANY id-like key matches our job id, or if the event carries
+ * no id at all (this response topic is the bridge's own channel). Drop
+ * only events whose ids are present and none of them matches.
+ *
+ * NOTE (bridgefix-2): the old check read only `id ?? jobId ?? requestId`
+ * and dropped the event when that ONE key didn't match — so if the
+ * bridge puts its own internal id in `id` and ours in `jobId` (or
+ * echoes the id under `job_id`/`reqId`), every ack, progress and image
+ * event was silently dropped while a no-id `complete` event still
+ * finished the run with zero images. That is the most likely shape of
+ * the 2026-12-02 live failure: connected, job sent, bridge answered,
+ * nothing captured, UI silently back to idle.
+ */
+const EVENT_ID_KEYS = ["id", "jobId", "job_id", "requestId", "reqId"]
+
+function eventMatchesJob(event: Record<string, unknown>, jobId: string): boolean {
+  let sawId = false
+  for (const key of EVENT_ID_KEYS) {
+    const value = event[key]
+    if (typeof value === "string" && value !== "") {
+      sawId = true
+      if (value === jobId) return true
+    }
+  }
+  return !sawId
+}
+
+/** Short "host:port" for a broker URL, for diagnostics display. */
+function brokerHost(brokerUrl: string): string {
+  try {
+    return new URL(brokerUrl).host
+  } catch {
+    return brokerUrl
+  }
+}
+
+export interface PerchanceBrokerAttempt {
+  /** Broker URL that was tried. */
+  broker: string
+  result: "connected" | "failed" | "timeout"
+  /** Short reason (mqtt.js error message, or "no response in 8s"). */
+  detail?: string
+}
+
+export interface PerchanceDiagnostics {
+  /** Where the run currently is — this is what the next test reads. */
+  stage: "connecting" | "connected" | "subscribed" | "published" | "waiting" | "receiving" | "done" | "failed"
+  /** Host:port of the broker that connected, if any. */
+  brokerHost?: string
+  /** One entry per broker tried, in order, with what happened. */
+  brokerAttempts: PerchanceBrokerAttempt[]
+  subscribed: boolean
+  published: boolean
+  sawAck: boolean
+  receivedCount: number
+  /** Events dropped because their id belonged to another job. */
+  droppedEvents: number
+  lastEventKind?: string
+  /** ISO timestamp of the last bridge event received. */
+  lastEventAt?: string
+  /** Truncated raw JSON of the last bridge event (responses never carry the token). */
+  lastEventSummary?: string
+  error?: string
+}
+
 export interface PerchanceRunCallbacks {
   /** Called with each image URL as it arrives, and the running total. */
   onImage: (url: string, receivedCount: number) => void
@@ -234,6 +299,10 @@ export interface PerchanceRunCallbacks {
   onStatus?: (message: string) => void
   /** Called when the bridge reports an error for this job. */
   onError?: (message: string) => void
+  /** Called whenever the connection diagnostics change (broker, subscribe,
+   * publish, last bridge event, ...). The page shows these live so a
+   * failed run says exactly where it stopped instead of going silent. */
+  onDiagnostic?: (diagnostics: PerchanceDiagnostics) => void
   /** Return true to stop polling (e.g. component unmounted). */
   isCancelled?: () => boolean
   /** Overall timeout in ms. Defaults to 120s + 30s per requested image (max 10 min). */
@@ -273,6 +342,27 @@ export async function runPerchanceJob(
     // (the bridge dedupes by job id).
     let published = false
 
+    // Live connection diagnostics, shown on the Generate page so a
+    // failed run says exactly where it stopped. Before bridgefix-2 a
+    // failed run left nothing behind except a toast — and a run that
+    // resolved with zero images left nothing at all.
+    const diag: PerchanceDiagnostics = {
+      stage: "connecting",
+      brokerAttempts: [],
+      subscribed: false,
+      published: false,
+      sawAck: false,
+      receivedCount: 0,
+      droppedEvents: 0,
+    }
+    const emitDiagnostics = () => {
+      callbacks.onDiagnostic?.({ ...diag, brokerAttempts: [...diag.brokerAttempts] })
+    }
+    const setStage = (stage: PerchanceDiagnostics["stage"]) => {
+      diag.stage = stage
+      emitDiagnostics()
+    }
+
     const finish = (error?: Error) => {
       if (settled) return
       settled = true
@@ -283,6 +373,13 @@ export async function runPerchanceJob(
       } catch {
         // Ignore errors while tearing down.
       }
+      if (error) {
+        diag.stage = "failed"
+        diag.error = error.message
+      } else {
+        diag.stage = "done"
+      }
+      emitDiagnostics()
       if (error) reject(error)
       else resolve(received)
     }
@@ -328,6 +425,8 @@ export async function runPerchanceJob(
           fail(`Could not reach the Perchance bridge (could not subscribe: ${subErr.message || "subscribe failed"})`)
           return
         }
+        diag.subscribed = true
+        setStage("subscribed")
         if (published) return
         published = true
         callbacks.onStatus?.("Connected to the bridge — sending job…")
@@ -337,6 +436,8 @@ export async function runPerchanceJob(
             fail(`Could not reach the Perchance bridge (could not send the job: ${pubErr.message || "publish failed"})`)
             return
           }
+          diag.published = true
+          setStage("published")
           callbacks.onStatus?.("Job sent — waiting for the bridge…")
         })
       })
@@ -354,9 +455,11 @@ export async function runPerchanceJob(
     // "Generating... 0%" until timeout. Subscribe + publish immediately
     // on the already-connected client instead; the "connect" handler
     // below exists only for reconnects.
-    const attachClient = (c: ReturnType<typeof mqtt.connect>) => {
+    const attachClient = (c: ReturnType<typeof mqtt.connect>, brokerUrl: string) => {
       client = c
       connected = true
+      diag.brokerHost = brokerHost(brokerUrl)
+      setStage("connected")
       c.on("error", () => {
         // mqtt.js requires an error listener or it throws. After
         // connecting, errors are transient — reconnects are automatic
@@ -385,23 +488,35 @@ export async function runPerchanceJob(
           if (raw.startsWith("http") || raw.startsWith("data:image/")) {
             if (!received.includes(raw)) {
               received.push(raw)
+              diag.receivedCount = received.length
+              diag.lastEventKind = "image"
+              diag.lastEventAt = new Date().toISOString()
+              setStage("receiving")
               callbacks.onImage(raw, received.length)
             }
             if (received.length >= job.howMany) finish()
           }
           return
         }
-        // Only events for this job. The bridge's response format is not
-        // fully documented, so accept the id under any common key — and
-        // accept events with no id at all (this response topic is the
-        // bridge's own channel). Only ignore an event whose id is present
-        // and belongs to another job. The old strict `event.id` check
-        // silently dropped every event when the bridge echoed the id
-        // under a different key (or not at all), so no image ever showed.
-        const eventId = event.id ?? event.jobId ?? event.requestId
-        if (typeof eventId === "string" && eventId !== "" && eventId !== job.id) return
-
+        // Record every event for the diagnostics panel — including ones
+        // we end up dropping, so the next test shows what the bridge
+        // actually sent instead of guessing.
+        const rawSummary = payload.toString().slice(0, 300)
         const kind = eventKind(event)
+        diag.lastEventKind = kind || "event"
+        diag.lastEventAt = new Date().toISOString()
+        diag.lastEventSummary = rawSummary
+        // Only events for this job. Accept when ANY id-like key matches
+        // our job id, or when the event carries no id at all (this
+        // response topic is the bridge's own channel). Drop only events
+        // whose ids are present and none matches — and count the drop so
+        // it shows in diagnostics instead of vanishing silently.
+        if (typeof event === "object" && event !== null && !eventMatchesJob(event, job.id)) {
+          diag.droppedEvents += 1
+          emitDiagnostics()
+          return
+        }
+        emitDiagnostics()
 
         if (kind === "error" || (kind === "" && eventError(event))) {
           const message = eventError(event) || "The Perchance bridge reported an error."
@@ -413,6 +528,8 @@ export async function runPerchanceJob(
         if (kind === "ack" || kind === "status" || kind === "queued") {
           if (!sawAck) {
             sawAck = true
+            diag.sawAck = true
+            setStage("receiving")
             callbacks.onStatus?.("Bridge accepted the job — generating…")
           }
           return
@@ -433,6 +550,8 @@ export async function runPerchanceJob(
         for (const url of urls) {
           if (!received.includes(url)) {
             received.push(url)
+            diag.receivedCount = received.length
+            setStage("receiving")
             callbacks.onImage(url, received.length)
           }
         }
@@ -442,7 +561,25 @@ export async function runPerchanceJob(
           kind === "complete" ||
           kind === "done" ||
           (kind === "results" && received.length > 0)
-        if (isComplete || received.length >= job.howMany) finish()
+        if (isComplete) {
+          if (received.length === 0) {
+            // THE SILENT-RESET BUG (bridgefix-2): the old code resolved
+            // with zero images here, and the page's `urls.length > 0`
+            // check then skipped every message — no toast, no error,
+            // the generating UI just vanished. A finish with no images
+            // is a failure, not a success: fail loudly so the user (and
+            // the diagnostics panel) can see the bridge answered but
+            // sent nothing usable.
+            fail(
+              "The Perchance bridge finished the job but sent no images back. " +
+                "Check the bridge tabs are open and connected, then try again."
+            )
+          } else {
+            finish()
+          }
+          return
+        }
+        if (received.length >= job.howMany) finish()
       })
 
       // The client is already connected — subscribe and publish now.
@@ -451,11 +588,18 @@ export async function runPerchanceJob(
 
     // Try each broker in turn until one connects. The attempt client is
     // force-closed if it errors or takes too long, so a dead broker
-    // can't stall the run.
+    // can't stall the run. Every attempt is recorded in the diagnostics
+    // (broker + outcome + reason) so a run that can't reach any broker
+    // says which brokers failed and why, instead of a bare "could not
+    // connect".
     const tryBrokers = async () => {
       for (const brokerUrl of config.brokerUrls) {
         if (settled) return
-        const attempt = mqtt.connect(brokerUrl, {
+        setStage("connecting")
+        const attempt: PerchanceBrokerAttempt = { broker: brokerUrl, result: "failed" }
+        diag.brokerAttempts.push(attempt)
+        emitDiagnostics()
+        const attemptClient = mqtt.connect(brokerUrl, {
           clientId: `productshot-ai-${Math.random().toString(36).slice(2, 10)}`,
           connectTimeout: 8_000,
           reconnectPeriod: 2_000,
@@ -463,20 +607,26 @@ export async function runPerchanceJob(
         })
         const connectedClient = await new Promise<ReturnType<typeof mqtt.connect> | null>((resolveAttempt) => {
           const timer = setTimeout(() => {
-            attempt.removeAllListeners("error")
-            attempt.removeAllListeners("connect")
+            attempt.result = "timeout"
+            attempt.detail = "no response in 8s"
+            emitDiagnostics()
+            attemptClient.removeAllListeners("error")
+            attemptClient.removeAllListeners("connect")
             try {
-              attempt.end(true)
+              attemptClient.end(true)
             } catch {
               // Ignore errors while tearing down.
             }
             resolveAttempt(null)
           }, 8_000)
-          const onAttemptError = () => {
+          const onAttemptError = (err?: Error) => {
             clearTimeout(timer)
-            attempt.removeAllListeners("connect")
+            attempt.result = "failed"
+            attempt.detail = err?.message || "connection failed"
+            emitDiagnostics()
+            attemptClient.removeAllListeners("connect")
             try {
-              attempt.end(true)
+              attemptClient.end(true)
             } catch {
               // Ignore errors while tearing down.
             }
@@ -484,19 +634,28 @@ export async function runPerchanceJob(
           }
           const onAttemptConnect = () => {
             clearTimeout(timer)
-            attempt.removeAllListeners("error")
-            resolveAttempt(attempt)
+            attempt.result = "connected"
+            attempt.detail = undefined
+            emitDiagnostics()
+            attemptClient.removeAllListeners("error")
+            resolveAttempt(attemptClient)
           }
-          attempt.once("connect", onAttemptConnect)
-          attempt.once("error", onAttemptError)
+          attemptClient.once("connect", onAttemptConnect)
+          attemptClient.once("error", onAttemptError)
         })
         if (connectedClient) {
-          attachClient(connectedClient)
+          attachClient(connectedClient, brokerUrl)
           return
         }
       }
       if (!settled) {
-        fail("Could not reach the Perchance bridge (could not connect to the MQTT broker: connection failed)")
+        const summary = diag.brokerAttempts
+          .map((a) => `${brokerHost(a.broker)}: ${a.result}${a.detail ? ` (${a.detail})` : ""}`)
+          .join("; ")
+        fail(
+          `Could not reach the Perchance bridge — no MQTT broker answered (${summary}). ` +
+            "Check your network allows WebSocket connections, then try again."
+        )
       }
     }
     tryBrokers()
