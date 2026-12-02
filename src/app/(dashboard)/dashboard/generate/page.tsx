@@ -13,6 +13,7 @@ import { toast } from "@/hooks/use-toast"
 import { Image, Sparkles, Loader2, X, Plus, Minus, Download, Copy } from "lucide-react"
 import { BACKGROUND_STYLES } from "@/lib/replicate"
 import { getPerchanceConfig, isPerchanceConfigured, buildPerchanceJob, runPerchanceJob, aspectRatioToShape, type PerchanceDiagnostics } from "@/lib/perchance"
+import { generatePollinationsImages } from "@/lib/pollinations"
 
 interface GenerationSettings {
   prompt: string
@@ -40,7 +41,7 @@ const defaultSettings: GenerationSettings = {
 // exactly which deployed version the browser is actually running. Bump
 // on every fix: if it shows an older value, the tab is running stale JS
 // from a previous deployment and needs a hard refresh (Ctrl+Shift+R).
-const BUILD_VERSION = "2026-12-02-bridgefix-2"
+const BUILD_VERSION = "2026-12-02-freeapi-1"
 
 export default function GeneratePage() {
   const [image, setImage] = useState<File | null>(null)
@@ -53,12 +54,16 @@ export default function GeneratePage() {
   const [currentResultIndex, setCurrentResultIndex] = useState(0)
   // Perchance bridge (initial version) — browser-side generation, no keys.
   const [perchanceEnabled] = useState(() => isPerchanceConfigured())
-  const [perchanceStatus, setPerchanceStatus] = useState<string | null>(null)
+  // Generation engine. Pollinations is the DEFAULT — free, no key, no
+  // bridge tabs, plain HTTPS. Perchance is kept as a fallback and only
+  // runs when it is configured AND explicitly picked below.
+  const [engine, setEngine] = useState<"pollinations" | "perchance">("pollinations")
+  const [generationStatus, setGenerationStatus] = useState<string | null>(null)
   // A failed generation must NEVER fail silently (bridgefix-2): a toast
   // alone was not enough — the 2026-12-02 live proof ended with the UI
   // back at idle and no visible error. Keep the error on the page until
   // the user dismisses it or starts a new generation.
-  const [perchanceError, setPerchanceError] = useState<string | null>(null)
+  const [generationError, setGenerationError] = useState<string | null>(null)
   // Live bridge diagnostics (broker, subscribed, published, last bridge
   // event, dropped events) so a failed run shows where it stopped.
   const [perchanceDiagnostics, setPerchanceDiagnostics] = useState<PerchanceDiagnostics | null>(null)
@@ -168,8 +173,8 @@ export default function GeneratePage() {
     setProgress(0)
     setResults([])
     setCurrentResultIndex(0)
-    setPerchanceStatus("Sending job to the Perchance bridge…")
-    setPerchanceError(null)
+    setGenerationStatus("Sending job to the Perchance bridge…")
+    setGenerationError(null)
     setPerchanceDiagnostics(null)
     pollCancelledRef.current = false
 
@@ -188,24 +193,24 @@ export default function GeneratePage() {
             return next
           })
           setProgress(Math.min(99, Math.round((count / job.howMany) * 100)))
-          setPerchanceStatus(`Received ${count} of ${job.howMany} images…`)
+          setGenerationStatus(`Received ${count} of ${job.howMany} images…`)
         },
-        onStatus: (message) => setPerchanceStatus(message),
+        onStatus: (message) => setGenerationStatus(message),
         onDiagnostic: (diagnostics) => setPerchanceDiagnostics(diagnostics),
         isCancelled: () => pollCancelledRef.current,
       })
       if (pollCancelledRef.current) return
       if (urls.length > 0) {
         setProgress(100)
-        setPerchanceStatus(null)
-        setPerchanceError(null)
+        setGenerationStatus(null)
+        setGenerationError(null)
         toast({ title: "Success!", description: `Your images are ready (${urls.length} image${urls.length === 1 ? "" : "s"}) — no credits used.` })
       } else {
         // Defense in depth (bridgefix-2): a run that ends with no
         // images must say so on the page. The old code silently
         // returned to idle here — that is exactly what the 2026-12-02
         // live proof showed, and it must never happen again.
-        setPerchanceError(
+        setGenerationError(
           "The bridge finished but sent no images back. Check the bridge tabs are open and connected, then try again. No credits were used."
         )
       }
@@ -216,7 +221,7 @@ export default function GeneratePage() {
       // to refund — say so plainly. The error stays on the page (not
       // just a toast) until dismissed or retried.
       const message = error instanceof Error ? error.message : "Something went wrong"
-      setPerchanceError(`${message} No credits were used.`)
+      setGenerationError(`${message} No credits were used.`)
       toast({
         title: "Generation failed",
         description: `${message} No credits were used.`,
@@ -225,53 +230,99 @@ export default function GeneratePage() {
     } finally {
       if (!pollCancelledRef.current) {
         setIsGenerating(false)
-        setPerchanceStatus(null)
+        setGenerationStatus(null)
+      }
+    }
+  }
+
+  const handlePollinationsGenerate = async () => {
+    // Pollinations is text-to-image: the uploaded photo is NOT an input
+    // here either — the prompt must describe the product itself plus the
+    // chosen scene. Same prompt fallback as the Perchance path.
+    const style = BACKGROUND_STYLES.find((s) => s.id === settings.backgroundStyle) ?? BACKGROUND_STYLES[0]
+    const prompt = settings.prompt.trim() || style.prompt
+
+    setIsGenerating(true)
+    setProgress(0)
+    setResults([])
+    setCurrentResultIndex(0)
+    setGenerationStatus(`Generating image 1 of ${settings.numImages}…`)
+    setGenerationError(null)
+    pollCancelledRef.current = false
+
+    try {
+      // One HTTPS call per image, sequential with distinct seeds — the
+      // free tier allows roughly one image every 45 seconds per IP, so
+      // parallel requests would trip the limit immediately. Images
+      // appear as they arrive; retries on 402/429/503 are inside the
+      // provider (it honours the "Retry after Ns" the API returns).
+      const urls = await generatePollinationsImages({
+        prompt,
+        howMany: settings.numImages,
+        aspectRatio: settings.aspectRatio,
+        seed: settings.seed,
+        onImage: (url, count) => {
+          setResults((prev) => {
+            const next = prev.includes(url) ? prev : [...prev, url]
+            // First image: bring the results into view — they render
+            // below the form, so without this the user never sees them.
+            if (prev.length === 0 && next.length > 0) {
+              requestAnimationFrame(() => resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }))
+            }
+            return next
+          })
+          setProgress(Math.min(99, Math.round((count / settings.numImages) * 100)))
+          setGenerationStatus(
+            count < settings.numImages
+              ? `Generated ${count} of ${settings.numImages} images…`
+              : `Received ${count} of ${settings.numImages} images…`
+          )
+        },
+        onStatus: (message) => setGenerationStatus(message),
+        isCancelled: () => pollCancelledRef.current,
+      })
+      if (pollCancelledRef.current) return
+      if (urls.length > 0) {
+        setProgress(100)
+        setGenerationStatus(null)
+        setGenerationError(null)
+        toast({ title: "Success!", description: `Your images are ready (${urls.length} image${urls.length === 1 ? "" : "s"}) — no credits used.` })
+      } else {
+        // Defense in depth (bridgefix-2 lesson): a run that ends with
+        // no images must say so on the page, never silently reset.
+        setGenerationError(
+          "Pollinations finished but returned no images. Please try again — no credits were used."
+        )
+      }
+    } catch (error) {
+      if (pollCancelledRef.current) return
+      // A failed generation never consumes credits: Pollinations needs
+      // no key and writes nothing anywhere, so there is nothing to
+      // refund — say so plainly. The error stays on the page (not just
+      // a toast) until dismissed or retried.
+      const message = error instanceof Error ? error.message : "Something went wrong"
+      setGenerationError(`${message} No credits were used.`)
+      toast({
+        title: "Generation failed",
+        description: `${message} No credits were used.`,
+        variant: "destructive",
+      })
+    } finally {
+      if (!pollCancelledRef.current) {
+        setIsGenerating(false)
+        setGenerationStatus(null)
       }
     }
   }
 
   const handleGenerate = async () => {
-    if (perchanceEnabled) {
+    // Pollinations is the default engine — free, no key, no bridge tabs.
+    // Perchance only runs when it is configured AND explicitly picked.
+    if (engine === "perchance" && perchanceEnabled) {
       await handlePerchanceGenerate()
       return
     }
-
-    if (!image) {
-      toast({ title: "Error", description: "Please upload an image first", variant: "destructive" })
-      return
-    }
-
-    setIsGenerating(true)
-    setProgress(0)
-    setResults([])
-    pollCancelledRef.current = false
-
-    try {
-      const formData = new FormData()
-      formData.append("image", image)
-      formData.append("settings", JSON.stringify(settings))
-
-      const response = await fetch("/api/generate", {
-        method: "POST",
-        body: formData,
-      })
-
-      const data = await response.json()
-
-      if (!response.ok) {
-        throw new Error(data.error || "Generation failed")
-      }
-
-      setGenerationId(data.generationId)
-      pollForResults(data.generationId)
-    } catch (error) {
-      setIsGenerating(false)
-      toast({
-        title: "Generation failed",
-        description: error instanceof Error ? error.message : "Something went wrong",
-        variant: "destructive",
-      })
-    }
+    await handlePollinationsGenerate()
   }
 
   const pollForResults = async (id: string) => {
@@ -354,31 +405,28 @@ export default function GeneratePage() {
         <div>
           <h1 className="text-3xl font-bold">Generate Product Photos</h1>
           <p className="text-muted-foreground">
-            {perchanceEnabled
-              ? "Describe your product and let AI create studio photos from text"
-              : "Upload a product image and let AI create professional variations"}
+            Describe your product and let AI create studio photos from text
           </p>
         </div>
         <div className="flex items-center gap-4">
           <span className="text-xs text-muted-foreground">build {BUILD_VERSION}</span>
           <span className="text-sm text-muted-foreground">
-            {perchanceEnabled ? (
+            {engine === "perchance" && perchanceEnabled ? (
               <>
                 {settings.numImages} {settings.numImages === 1 ? "image" : "images"} · no credits used (Perchance bridge)
               </>
             ) : (
               <>
-                {settings.numImages} {settings.numImages === 1 ? "image" : "images"} ·{" "}
-                {settings.numImages} {settings.numImages === 1 ? "credit" : "credits"} total
+                {settings.numImages} {settings.numImages === 1 ? "image" : "images"} · no credits used (Pollinations, free)
               </>
             )}
           </span>
         </div>
       </div>
 
-      {perchanceEnabled ? (
+      {engine === "perchance" && perchanceEnabled ? (
         <div className="rounded-lg border border-primary/30 bg-primary/5 px-4 py-3 text-sm">
-          <p className="font-medium">Initial version — powered by the Perchance bridge.</p>
+          <p className="font-medium">Perchance bridge engine.</p>
           <p className="text-muted-foreground mt-1">
             Images are generated from your text prompt. Your uploaded photo is not used as the
             image input yet, so describe your product in the prompt below. The bridge only
@@ -386,30 +434,32 @@ export default function GeneratePage() {
           </p>
         </div>
       ) : (
-        <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm">
-          <p className="font-medium">Image generation isn&apos;t set up yet.</p>
+        <div className="rounded-lg border border-primary/30 bg-primary/5 px-4 py-3 text-sm">
+          <p className="font-medium">Powered by Pollinations.ai — free, no sign-up, no extra setup.</p>
           <p className="text-muted-foreground mt-1">
-            Add the Perchance bridge settings to enable generation, or configure the standard
-            engine&apos;s service keys.
+            Images are generated from your text prompt. Your uploaded photo is not used as the
+            image input yet, so describe your product in the prompt below. The free tier makes
+            about one image every 45 seconds, so a set of 4 takes a couple of minutes — and
+            free images include a small Pollinations logo in the corner.
           </p>
         </div>
       )}
 
-      {perchanceEnabled && perchanceError && (
+      {generationError && (
         <div className="rounded-lg border border-destructive/50 bg-destructive/10 px-4 py-3 text-sm" role="alert">
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="font-medium">Generation failed</p>
-              <p className="text-muted-foreground mt-1">{perchanceError}</p>
+              <p className="text-muted-foreground mt-1">{generationError}</p>
             </div>
-            <Button variant="ghost" size="sm" onClick={() => setPerchanceError(null)}>
+            <Button variant="ghost" size="sm" onClick={() => setGenerationError(null)}>
               Dismiss
             </Button>
           </div>
         </div>
       )}
 
-      {perchanceEnabled && perchanceDiagnostics && (
+      {engine === "perchance" && perchanceDiagnostics && (
         <Card>
           <CardHeader>
             <CardTitle className="text-base">Bridge connection</CardTitle>
@@ -461,7 +511,7 @@ export default function GeneratePage() {
         <div className="lg:col-span-2 space-y-6">
           <Card>
             <CardHeader>
-              <CardTitle>{perchanceEnabled ? "Product Photo (optional reference)" : "Upload Product Image"}</CardTitle>
+              <CardTitle>Product Photo (optional reference)</CardTitle>
             </CardHeader>
             <CardContent>
               <div {...getRootProps()} className={`
@@ -496,11 +546,9 @@ export default function GeneratePage() {
                   </div>
                 )}
               </div>
-              {perchanceEnabled && (
-                <p className="text-sm text-muted-foreground mt-3">
-                  Optional reference only — this photo is not sent to the generator in this version.
-                </p>
-              )}
+              <p className="text-sm text-muted-foreground mt-3">
+                Optional reference only — this photo is not sent to the generator in this version.
+              </p>
             </CardContent>
           </Card>
 
@@ -539,15 +587,15 @@ export default function GeneratePage() {
 
           <Card ref={promptCardRef}>
             <CardHeader>
-              <CardTitle>{perchanceEnabled ? "Product Prompt" : "Custom Prompt (Optional)"}</CardTitle>
+              <CardTitle>Product Prompt</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
               <div>
-                <Label htmlFor="prompt">{perchanceEnabled ? "Product Prompt" : "Positive Prompt"}</Label>
+                <Label htmlFor="prompt">Product Prompt</Label>
                 <textarea
                   id="prompt"
                   className="mt-1 w-full min-h-[100px] rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                  placeholder={perchanceEnabled ? "Describe your product and the scene — e.g. 'a matte black water bottle on a white studio background, soft shadows'" : "Describe the ideal background, lighting, atmosphere..."}
+                  placeholder="Describe your product and the scene — e.g. 'a matte black water bottle on a white studio background, soft shadows'"
                   value={settings.prompt}
                   onChange={(e) => {
                     const value = e.target.value
@@ -581,6 +629,21 @@ export default function GeneratePage() {
               <CardTitle>Settings</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
+              {perchanceEnabled && (
+                <div>
+                  <Label>Generation Engine</Label>
+                  <Select value={engine} onValueChange={(v) => setEngine(v as "pollinations" | "perchance")}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="pollinations">Pollinations (free, no setup)</SelectItem>
+                      <SelectItem value="perchance">Perchance bridge</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+
               <div>
                 <Label>Aspect Ratio</Label>
                 <Select value={settings.aspectRatio} onValueChange={(v) => setSettings(prev => ({ ...prev, aspectRatio: v as any }))}>
@@ -652,7 +715,7 @@ export default function GeneratePage() {
             <CardContent className="pt-6">
               <Button
                 onClick={handleGenerate}
-                disabled={isGenerating || (!perchanceEnabled && !image)}
+                disabled={isGenerating}
                 className="w-full py-4 text-lg"
                 size="lg"
               >
@@ -669,12 +732,12 @@ export default function GeneratePage() {
                 )}
               </Button>
               <p className="text-center text-sm text-primary-foreground/70 mt-3">
-                {perchanceEnabled
+                {engine === "perchance" && perchanceEnabled
                   ? `Estimated time: ~${settings.numImages * 10}-${settings.numImages * 20} seconds via the Perchance bridge`
-                  : `Estimated time: ~${settings.numImages * 5}-${settings.numImages * 8} seconds`}
+                  : `Estimated time: ~${settings.numImages * 15}-${settings.numImages * 45} seconds (free API — about 1 image per 45 seconds)`}
               </p>
-              {perchanceEnabled && perchanceStatus && (
-                <p className="text-center text-sm text-primary-foreground/90 mt-1">{perchanceStatus}</p>
+              {generationStatus && (
+                <p className="text-center text-sm text-primary-foreground/90 mt-1">{generationStatus}</p>
               )}
             </CardContent>
           </Card>
