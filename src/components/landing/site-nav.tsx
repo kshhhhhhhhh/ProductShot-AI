@@ -24,6 +24,9 @@ export async function SiteNav() {
           <Link href="/demo" className="hidden sm:block text-sm font-medium text-muted-foreground hover:text-foreground">
             Demo
           </Link>
+          <a href="/showcase.html" className="hidden sm:block text-sm font-medium text-muted-foreground hover:text-foreground">
+            Showcase
+          </a>
           {userId ? (
             <>
               <Link href="/dashboard">
