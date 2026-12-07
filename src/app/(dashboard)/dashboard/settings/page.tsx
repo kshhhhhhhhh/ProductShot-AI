@@ -1,5 +1,6 @@
 "use client"
 
+import Link from "next/link"
 import { useAuth, useUser } from "@clerk/nextjs"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -39,8 +40,16 @@ export default function SettingsPage() {
                 />
               </div>
               <p className="text-sm text-muted-foreground">
-                Account details are managed through your sign-in provider. To change
-                your name or email, update them there.
+                Account details are managed through your sign-in provider (Clerk). To change
+                your name or email, update them in your Clerk account — use the profile menu
+                in the top right, or your Clerk account page.
+              </p>
+              <p className="text-sm text-muted-foreground">
+                Provider API keys (Stripe, Replicate, UploadThing, Inngest) are managed in the{" "}
+                <Link href="/dashboard/settings/api-keys" className="text-primary hover:underline">
+                  API Keys admin area
+                </Link>
+                .
               </p>
               <Button variant="outline" onClick={() => signOut()}>
                 Sign Out

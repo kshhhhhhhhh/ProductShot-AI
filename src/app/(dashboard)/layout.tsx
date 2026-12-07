@@ -1,6 +1,7 @@
 import { auth } from "@clerk/nextjs/server"
 import { redirect } from "next/navigation"
 import { DashboardClientLayout } from "./DashboardClientLayout"
+import { isOwner } from "@/lib/admin"
 
 export default async function DashboardLayout({
   children,
@@ -13,5 +14,8 @@ export default async function DashboardLayout({
     redirect("/sign-in")
   }
 
-  return <DashboardClientLayout>{children}</DashboardClientLayout>
+  // The owner sees the API Keys link in the sidebar; nobody else does.
+  const owner = await isOwner()
+
+  return <DashboardClientLayout isOwner={owner}>{children}</DashboardClientLayout>
 }

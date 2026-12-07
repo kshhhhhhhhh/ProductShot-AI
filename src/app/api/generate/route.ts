@@ -5,13 +5,15 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 export async function POST(request: Request) {
-  // Check required env vars at runtime
-  if (!process.env.STRIPE_SECRET_KEY || !process.env.REPLICATE_API_TOKEN || !process.env.UPLOADTHING_SECRET) {
+  // Check required env vars at runtime. Stripe is NOT part of this gate:
+  // payments are irrelevant to generation — only the generation keys
+  // (Replicate, UploadThing) matter here.
+  if (!process.env.REPLICATE_API_TOKEN || !process.env.UPLOADTHING_SECRET) {
     console.warn("Required environment variables not configured")
     return NextResponse.json(
       {
         error:
-          "Image generation isn't set up yet — the service keys (Replicate, UploadThing, Stripe) are not configured on this deployment.",
+          "Image generation isn't set up yet — the service keys (Replicate, UploadThing) are not configured on this deployment.",
       },
       { status: 503 }
     )

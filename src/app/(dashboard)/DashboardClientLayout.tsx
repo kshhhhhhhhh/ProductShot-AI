@@ -11,15 +11,18 @@ import { useAuth } from "@clerk/nextjs"
 
 export function DashboardClientLayout({
   children,
+  isOwner = false,
 }: {
   children: React.ReactNode
+  /** True only for the owner — controls the API Keys sidebar link. */
+  isOwner?: boolean
 }) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const { signOut } = useAuth()
 
   return (
     <div className="min-h-screen bg-background">
-      <Sidebar />
+      <Sidebar showApiKeys={isOwner} />
       <div className="lg:pl-64">
         <Header onMenuClick={() => setMobileNavOpen(true)} />
         <main className="p-4 lg:p-8">{children}</main>
@@ -51,7 +54,10 @@ export function DashboardClientLayout({
                 </Button>
               </div>
               <nav className="flex-1 space-y-1 p-4" aria-label="Main navigation">
-                <DashboardNavLinks onNavigate={() => setMobileNavOpen(false)} />
+                <DashboardNavLinks
+                  onNavigate={() => setMobileNavOpen(false)}
+                  showApiKeys={isOwner}
+                />
               </nav>
               <div className="border-t p-4">
                 <Button

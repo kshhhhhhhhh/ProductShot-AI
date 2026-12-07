@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button"
 import { useAuth } from "@clerk/nextjs"
 import { DashboardNavLinks } from "./nav-links"
 
-export function Sidebar() {
+export function Sidebar({ showApiKeys = false }: { showApiKeys?: boolean }) {
   const { signOut } = useAuth()
 
   return (
@@ -24,7 +24,7 @@ export function Sidebar() {
         </div>
 
         <nav className="flex-1 space-y-1 p-4" aria-label="Main navigation">
-          <DashboardNavLinks />
+          <DashboardNavLinks showApiKeys={showApiKeys} />
         </nav>
 
         <div className="border-t p-4">

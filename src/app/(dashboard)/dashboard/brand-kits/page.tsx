@@ -19,7 +19,9 @@ export default function BrandKitsPage() {
             <Package className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
             <p className="text-muted-foreground">You haven&apos;t created a brand kit yet.</p>
             <p className="text-sm text-muted-foreground mt-1">
-              Brand kit creation isn&apos;t available in this version yet — check back soon.
+              Brand kit creation isn&apos;t available in this version yet. To enable it, the app
+              needs a connected database — then you&apos;ll be able to save brand colors, logos,
+              and style presets here and apply them to every generation.
             </p>
           </div>
         </CardContent>

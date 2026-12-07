@@ -69,6 +69,18 @@ model ApiKey {
   revokedAt DateTime?
 }
 
+// Owner-level provider keys entered in the admin panel (e.g. REPLICATE_API_TOKEN).
+// Values are stored AES-256-GCM encrypted, never in plaintext. The app reads
+// these first and falls back to the matching Vercel env var when absent.
+// Distinct from ApiKey above, which is per-user keys for the ProductShot API.
+model AdminApiKey {
+  id        String   @id @default(cuid())
+  key       String   @unique // env-var name, e.g. "REPLICATE_API_TOKEN"
+  valueEnc  String   // encrypted payload, format: v1:<iv hex>:<tag hex>:<data hex>
+  updatedAt DateTime @updatedAt
+  createdAt DateTime @default(now())
+}
+
 model WebhookEvent {
   id        String   @id @default(cuid())
   type      String

@@ -17,7 +17,8 @@ export default function AnalyticsPage() {
             <BarChart3 className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
             <p className="text-muted-foreground">No analytics yet.</p>
             <p className="text-sm text-muted-foreground mt-1">
-              Charts and usage breakdowns will appear here once you have generations.
+              Charts and usage breakdowns will appear here once you have generations — generations
+              over time, images per style, and usage against your plan.
             </p>
           </div>
         </CardContent>

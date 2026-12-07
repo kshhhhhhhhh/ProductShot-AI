@@ -8,6 +8,7 @@ import Link from "next/link"
 import { Sparkles, Image, TrendingUp, DollarSign } from "lucide-react"
 import { PLAN_LABELS, PLAN_COLORS } from "@/lib/utils"
 import { PLAN_CONFIG, type PlanType } from "@/lib/stripe"
+import { CheckoutButton, ManageSubscriptionButton } from "@/components/billing/checkout-button"
 
 interface MeResponse {
   plan: PlanType
@@ -146,6 +147,10 @@ export default function DashboardPage() {
             <div className="text-center py-8">
               <Sparkles className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
               <p className="text-muted-foreground">No generations yet. Create your first product photos!</p>
+              <p className="text-sm text-muted-foreground mt-1">
+                Generations run in your browser and aren&apos;t saved here yet — saving history
+                needs a connected database.
+              </p>
               <Button asChild className="mt-4">
                 <Link href="/dashboard/generate">Generate Now</Link>
               </Button>
@@ -187,15 +192,21 @@ export default function DashboardPage() {
             </div>
 
             {plan === "FREE" && (
-              <Button asChild className="w-full">
-                <Link href="/pricing">Upgrade to Pro</Link>
-              </Button>
+              <CheckoutButton plan="PRO" className="w-full">
+                Upgrade to Pro
+              </CheckoutButton>
+            )}
+
+            {plan === "PRO" && (
+              <CheckoutButton plan="BUSINESS" variant="outline" className="w-full">
+                Upgrade to Business
+              </CheckoutButton>
             )}
 
             {plan !== "ENTERPRISE" && plan !== "FREE" && (
-              <Button variant="outline" asChild className="w-full">
-                <Link href="/dashboard/billing">Manage Subscription</Link>
-              </Button>
+              <ManageSubscriptionButton className="w-full">
+                Manage Subscription
+              </ManageSubscriptionButton>
             )}
           </CardContent>
         </Card>

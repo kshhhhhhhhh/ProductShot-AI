@@ -1,15 +1,18 @@
 "use client"
 
+import { useState } from "react"
 import { useAuth } from "@clerk/nextjs"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Check } from "lucide-react"
 import { PLAN_CONFIG, type PlanType } from "@/lib/stripe"
+import { CheckoutButton } from "@/components/billing/checkout-button"
 
 const plans: PlanType[] = ["FREE", "PRO", "BUSINESS"]
 
 export function Pricing() {
   const { isSignedIn } = useAuth()
+  const [billing, setBilling] = useState<"monthly" | "annual">("monthly")
 
   return (
     <section className="py-20 lg:py-32">
@@ -22,6 +25,24 @@ export function Pricing() {
           <p className="mt-4 text-lg text-muted-foreground">
             Start free. Upgrade when you're ready. No hidden fees.
           </p>
+          <div className="mt-6 inline-flex rounded-lg border p-1" role="group" aria-label="Billing period">
+            <Button
+              variant={billing === "monthly" ? "default" : "ghost"}
+              size="sm"
+              onClick={() => setBilling("monthly")}
+              aria-pressed={billing === "monthly"}
+            >
+              Monthly
+            </Button>
+            <Button
+              variant={billing === "annual" ? "default" : "ghost"}
+              size="sm"
+              onClick={() => setBilling("annual")}
+              aria-pressed={billing === "annual"}
+            >
+              Annual (save ~17%)
+            </Button>
+          </div>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-5xl mx-auto">
           {plans.map((plan) => {
@@ -50,16 +71,20 @@ export function Pricing() {
                   </CardDescription>
                   <div className="mt-4">
                     <span className="text-4xl font-bold">
-                      {isFree ? "Free" : `$${priceMonthly}`}
+                      {isFree ? "Free" : billing === "annual" ? `$${priceAnnual}` : `$${priceMonthly}`}
                     </span>
                     {isFree ? (
                       <span className="text-muted-foreground"> forever</span>
+                    ) : billing === "annual" ? (
+                      <span className="text-muted-foreground">/year</span>
                     ) : (
                       <span className="text-muted-foreground">/month</span>
                     )}
                     {!isFree && (
                       <p className="text-sm text-muted-foreground mt-1">
-                        ${priceAnnual || priceMonthly * 10}/year (save ~17%)
+                        {billing === "annual"
+                          ? `$${Math.round(priceAnnual / 12)}/month, billed annually (save ~17%)`
+                          : `$${priceAnnual || priceMonthly * 10}/year (save ~17%)`}
                       </p>
                     )}
                   </div>
@@ -81,32 +106,33 @@ export function Pricing() {
                   </ul>
                 </CardContent>
                 <CardFooter className="flex flex-col gap-2">
-                  <a
-                    href={
-                      isFree
-                        ? "/sign-up"
-                        : // Signed-in users already have an account: sending
-                          // them to /sign-up just bounces them back to the
-                          // dashboard (Clerk redirects signed-in users away
-                          // from sign-up). Send them to billing instead.
-                          isSignedIn
-                          ? "/dashboard/billing"
-                          : `/sign-up?plan=${plan.toLowerCase()}`
-                    }
-                    className="block w-full"
-                  >
-                    <Button
+                  {isFree ? (
+                    <a href="/sign-up" className="block w-full">
+                      <Button variant="secondary" className="w-full" size="lg">
+                        Start Free
+                      </Button>
+                    </a>
+                  ) : isSignedIn ? (
+                    <CheckoutButton
+                      plan={plan as "PRO" | "BUSINESS"}
+                      billing={billing}
                       variant={isPro ? "default" : "secondary"}
-                      className="w-full"
                       size="lg"
+                      className="w-full"
                     >
-                      {isFree
-                        ? "Start Free"
-                        : isSignedIn
-                          ? "Upgrade in Billing"
-                          : `Get ${config.name}`}
-                    </Button>
-                  </a>
+                      {`Get ${config.name}`}
+                    </CheckoutButton>
+                  ) : (
+                    <a href={`/sign-up?plan=${plan.toLowerCase()}`} className="block w-full">
+                      <Button
+                        variant={isPro ? "default" : "secondary"}
+                        className="w-full"
+                        size="lg"
+                      >
+                        {`Get ${config.name}`}
+                      </Button>
+                    </a>
+                  )}
                   {isFree && (
                     <p className="text-center text-xs text-muted-foreground">
                       10 generations/month • No credit card

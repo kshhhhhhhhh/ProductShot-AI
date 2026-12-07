@@ -7,42 +7,42 @@ const features = [
   {
     icon: Image,
     title: "Background Generation",
-    description: "Generate any background from text prompts - studio, lifestyle, outdoor, seasonal, or custom scenes.",
+    description: "Describe your product and the scene in words — studio, lifestyle, outdoor, seasonal, or custom — and the free engine generates the image.",
   },
   {
     icon: Palette,
     title: "Brand Consistency",
-    description: "Save brand colors, logos, and style presets. Apply consistently across your entire product catalog.",
+    description: "Coming soon: save brand colors, logos, and style presets to apply consistently across your entire product catalog.",
   },
   {
     icon: Layers,
     title: "Batch Processing",
-    description: "Generate up to 50 variations per upload. Perfect for A/B testing and marketplace requirements.",
+    description: "Generate up to 20 images in one run. The free engine makes about one image every 45 seconds, so a batch takes a few minutes.",
   },
   {
     icon: Cpu,
-    title: "4K Resolution Output",
-    description: "Production-ready 4K images with perfect lighting, shadows, and reflections. Print quality guaranteed.",
+    title: "Ready-to-Use Images",
+    description: "Images come out at around 768px on the free engine — good for listings and social — with a small watermark in the corner.",
   },
   {
     icon: Globe,
     title: "Multi-Platform Export",
-    description: "One-click exports optimized for Amazon, Shopify, Instagram, TikTok Shop, and custom dimensions.",
+    description: "Download your generated images and upload them to Amazon, Shopify, Instagram, TikTok Shop, or anywhere else.",
   },
   {
     icon: Download,
     title: "API & Integrations",
-    description: "REST API for high-volume automation. Webhooks, Zapier, Make, and native Shopify app coming soon.",
+    description: "REST API access is planned for Business plans. Webhooks, Zapier, Make, and a native Shopify app are not available yet.",
   },
   {
     icon: Key,
-    title: "Background Removal",
-    description: "Automatic high-precision background removal with edge refinement. Transparent PNGs ready to use.",
+    title: "Text-to-Image, Free",
+    description: "Generation starts from your written prompt — your uploaded photo isn't used as an input yet. Photo-based generation is planned for a future engine.",
   },
   {
     icon: Zap,
-    title: "Lightning Fast",
-    description: "Generations complete in 15-30 seconds. Priority queue for Pro and Business plans.",
+    title: "About a Minute Per Image",
+    description: "The free engine makes roughly one image every 45 seconds, so a set of 4 takes a few minutes. Faster engines are planned.",
   },
 ]
 

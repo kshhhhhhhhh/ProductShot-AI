@@ -43,7 +43,7 @@ export function SiteFooter() {
         </div>
         <div className="border-t pt-8 flex flex-col sm:flex-row items-center justify-between gap-4">
           <p className="text-sm text-muted-foreground">
-            © 2025 ProductShot AI. All rights reserved.
+            © 2026 ProductShot AI. All rights reserved.
           </p>
           <div className="flex items-center gap-6">
             <a href="mailto:support@productshot.ai" className="text-muted-foreground hover:text-foreground">

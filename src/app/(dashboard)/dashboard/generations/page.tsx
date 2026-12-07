@@ -19,7 +19,9 @@ export default function GenerationsPage() {
             <Image className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
             <p className="text-muted-foreground">No generations yet.</p>
             <p className="text-sm text-muted-foreground mt-1">
-              Generated images will appear here once you create your first set.
+              Generated images will appear here once you create your first set. Generations run
+              in your browser and aren&apos;t saved yet — saving history needs a connected
+              database.
             </p>
             <Button asChild className="mt-4">
               <Link href="/dashboard/generate">Generate Now</Link>

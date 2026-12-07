@@ -1,0 +1,103 @@
+// Server-only: read owner-level provider API keys.
+// Priority: AdminApiKey row in the database (entered via the admin panel)
+// first, matching Vercel env var second. Never import this module from
+// client components — it touches the database and decrypted secrets.
+// Values are never logged anywhere in this module.
+import "server-only";
+
+import { prisma } from "./db";
+import { decryptApiKey } from "./apiKeyCrypto";
+
+export type ApiKeySource = "db" | "env" | "missing";
+
+export interface ApiKeyDef {
+  /** Exact env-var name, also the AdminApiKey.key value. */
+  env: string;
+  label: string;
+  hint: string;
+  /** True for keys that are public by design (safe to show, still masked). */
+  public?: boolean;
+}
+
+/** Keys the admin panel manages. Keep in sync with the env vars the code reads. */
+export const SUPPORTED_API_KEYS: ApiKeyDef[] = [
+  {
+    env: "REPLICATE_API_TOKEN",
+    label: "Replicate API token",
+    hint: "Enables the fast FLUX Schnell image engine. Create one at replicate.com → API tokens (billing must be enabled).",
+  },
+  {
+    env: "STRIPE_SECRET_KEY",
+    label: "Stripe secret key",
+    hint: "Enables paid checkout and subscriptions. From the Stripe dashboard → Developers → API keys.",
+  },
+  {
+    env: "NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY",
+    label: "Stripe publishable key",
+    hint: "Public key used by the checkout form in the browser. From the same Stripe API keys page.",
+    public: true,
+  },
+  {
+    env: "STRIPE_WEBHOOK_SECRET",
+    label: "Stripe webhook secret",
+    hint: "Verifies Stripe webhook events. From Stripe → Developers → Webhooks → your endpoint.",
+  },
+  {
+    env: "UPLOADTHING_SECRET",
+    label: "UploadThing secret",
+    hint: "Enables image uploads for the photo-using generation path. From the UploadThing dashboard.",
+  },
+  {
+    env: "INNGEST_EVENT_KEY",
+    label: "Inngest event key",
+    hint: "Enables background generation jobs. From the Inngest dashboard.",
+  },
+  {
+    env: "INNGEST_SIGNING_KEY",
+    label: "Inngest signing key",
+    hint: "Verifies Inngest webhook requests. From the Inngest dashboard.",
+  },
+];
+
+/**
+ * Read one provider key: database (admin panel) first, env var second.
+ * Returns null when neither is set. If the DB is unreachable or a stored
+ * value cannot be decrypted, falls back to the env var (never throws for
+ * a single key — callers decide what "missing" means for their feature).
+ */
+export async function getApiKey(envName: string): Promise<string | null> {
+  if (process.env.DATABASE_URL) {
+    try {
+      const row = await prisma.adminApiKey.findUnique({ where: { key: envName } });
+      if (row) {
+        try {
+          return decryptApiKey(row.valueEnc);
+        } catch {
+          // Corrupt/tampered row or missing encryption key: fall through to env.
+          console.error(`AdminApiKey row for ${envName} could not be decrypted.`);
+        }
+      }
+    } catch {
+      // Database unreachable (e.g. Neon not connected yet): fall through to env.
+    }
+  }
+  return process.env[envName] ?? null;
+}
+
+/** Where a key currently comes from, without revealing the value. */
+export async function getApiKeyStatus(
+  envName: string
+): Promise<{ source: ApiKeySource }> {
+  if (process.env.DATABASE_URL) {
+    try {
+      const row = await prisma.adminApiKey.findUnique({
+        where: { key: envName },
+        select: { id: true },
+      });
+      if (row) return { source: "db" };
+    } catch {
+      // Fall through to env check.
+    }
+  }
+  return { source: process.env[envName] ? "env" : "missing" };
+}

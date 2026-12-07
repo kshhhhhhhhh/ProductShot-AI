@@ -7,10 +7,8 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Progress } from "@/components/ui/progress"
 import { toast } from "@/hooks/use-toast"
-import { Image, Sparkles, Loader2, X, Plus, Minus, Download, Copy } from "lucide-react"
+import { Image, Sparkles, Loader2, X, Download, Copy } from "lucide-react"
 import { BACKGROUND_STYLES } from "@/lib/replicate"
 import { getPerchanceConfig, isPerchanceConfigured, buildPerchanceJob, runPerchanceJob, aspectRatioToShape, type PerchanceDiagnostics } from "@/lib/perchance"
 import { generatePollinationsImages } from "@/lib/pollinations"
@@ -37,18 +35,11 @@ const defaultSettings: GenerationSettings = {
   seed: -1,
 }
 
-// Build marker shown on the Generate page so the user (and we) can see
-// exactly which deployed version the browser is actually running. Bump
-// on every fix: if it shows an older value, the tab is running stale JS
-// from a previous deployment and needs a hard refresh (Ctrl+Shift+R).
-const BUILD_VERSION = "2026-12-02-freeapi-1"
-
 export default function GeneratePage() {
   const [image, setImage] = useState<File | null>(null)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [settings, setSettings] = useState<GenerationSettings>(defaultSettings)
   const [isGenerating, setIsGenerating] = useState(false)
-  const [generationId, setGenerationId] = useState<string | null>(null)
   const [progress, setProgress] = useState(0)
   const [results, setResults] = useState<string[]>([])
   const [currentResultIndex, setCurrentResultIndex] = useState(0)
@@ -56,8 +47,16 @@ export default function GeneratePage() {
   const [perchanceEnabled] = useState(() => isPerchanceConfigured())
   // Generation engine. Pollinations is the DEFAULT — free, no key, no
   // bridge tabs, plain HTTPS. Perchance is kept as a fallback and only
-  // runs when it is configured AND explicitly picked below.
-  const [engine, setEngine] = useState<"pollinations" | "perchance">("pollinations")
+  // runs when it is configured AND explicitly picked below. FLUX Schnell
+  // is the fast, watermark-free option but needs a Replicate key (Admin
+  // → API Keys or REPLICATE_API_TOKEN); without one the route answers
+  // 503 and the page falls back to Pollinations.
+  const [engine, setEngine] = useState<"pollinations" | "perchance" | "flux-schnell">("pollinations")
+  // Negative prompt / guidance scale only apply on the Perchance bridge.
+  // Pollinations and FLUX Schnell ignore them, so the controls are
+  // disabled while either of those engines is active. Inference steps
+  // do nothing on any engine and are always disabled.
+  const pollinationsActive = engine !== "perchance" || !perchanceEnabled
   const [generationStatus, setGenerationStatus] = useState<string | null>(null)
   // A failed generation must NEVER fail silently (bridgefix-2): a toast
   // alone was not enough — the 2026-12-02 live proof ended with the UI
@@ -315,58 +314,106 @@ export default function GeneratePage() {
     }
   }
 
+  const handleFluxGenerate = async () => {
+    // FLUX Schnell is text-to-image too: the uploaded photo is NOT an
+    // input — the prompt must describe the product itself plus the
+    // chosen scene. Same prompt fallback as the other paths.
+    const style = BACKGROUND_STYLES.find((s) => s.id === settings.backgroundStyle) ?? BACKGROUND_STYLES[0]
+    const prompt = settings.prompt.trim() || style.prompt
+
+    setIsGenerating(true)
+    setProgress(0)
+    setResults([])
+    setCurrentResultIndex(0)
+    // flux-schnell takes at most 4 outputs per call — the route clamps,
+    // but say so up front so the count on the button is honest.
+    const count = Math.min(4, settings.numImages)
+    setGenerationStatus(`Generating ${count} image${count === 1 ? "" : "s"} with FLUX Schnell…`)
+    setGenerationError(null)
+    pollCancelledRef.current = false
+
+    try {
+      const response = await fetch("/api/generate-flux", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          prompt,
+          numImages: count,
+          aspectRatio: settings.aspectRatio,
+          seed: settings.seed,
+        }),
+      })
+      const data = await response.json().catch(() => ({}))
+
+      if (!response.ok) {
+        // 503 = no Replicate key configured: surface the route's
+        // message (it points at Admin → API Keys) and stay on the
+        // page — never crash, never silently fall back.
+        const message =
+          typeof data?.error === "string" && data.error
+            ? data.error
+            : `FLUX Schnell request failed (HTTP ${response.status}).`
+        throw new Error(message)
+      }
+
+      const urls = Array.isArray(data?.urls) ? data.urls.filter((u: unknown) => typeof u === "string") : []
+      if (pollCancelledRef.current) return
+      if (urls.length > 0) {
+        setResults(urls)
+        setCurrentResultIndex(0)
+        setProgress(100)
+        setGenerationStatus(null)
+        setGenerationError(null)
+        requestAnimationFrame(() => resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }))
+        toast({ title: "Success!", description: `Your images are ready (${urls.length} image${urls.length === 1 ? "" : "s"}) — FLUX Schnell, no watermark.` })
+      } else {
+        setGenerationError("FLUX Schnell finished but returned no images. Please try again.")
+      }
+    } catch (error) {
+      if (pollCancelledRef.current) return
+      const message = error instanceof Error ? error.message : "Something went wrong"
+      setGenerationError(message)
+      toast({
+        title: "Generation failed",
+        description: message,
+        variant: "destructive",
+      })
+    } finally {
+      if (!pollCancelledRef.current) {
+        setIsGenerating(false)
+        setGenerationStatus(null)
+      }
+    }
+  }
+
   const handleGenerate = async () => {
     // Pollinations is the default engine — free, no key, no bridge tabs.
     // Perchance only runs when it is configured AND explicitly picked.
+    // FLUX Schnell runs when picked; without a Replicate key its route
+    // answers 503 and the page shows the guidance instead of crashing.
     if (engine === "perchance" && perchanceEnabled) {
       await handlePerchanceGenerate()
+      return
+    }
+    if (engine === "flux-schnell") {
+      await handleFluxGenerate()
       return
     }
     await handlePollinationsGenerate()
   }
 
-  const pollForResults = async (id: string) => {
-    const maxAttempts = 40
-    let attempts = 0
+  // NOTE: the old pollForResults helper (which polled GET /api/generate/[id]
+  // for the server-side Replicate path) was never called — both live
+  // engines generate in the browser — so it was removed rather than wired.
 
-    while (attempts < maxAttempts) {
-      await new Promise(resolve => setTimeout(resolve, 3000))
-      if (pollCancelledRef.current) return
-      attempts++
-
-      try {
-        const response = await fetch(`/api/generate/${id}`)
-        if (pollCancelledRef.current) return
-        const data = await response.json()
-
-        if (data.status === "COMPLETED") {
-          setResults(data.outputImageUrls)
-          setCurrentResultIndex(0)
-          setIsGenerating(false)
-          setProgress(100)
-          toast({ title: "Success!", description: "Your images are ready" })
-          return
-        }
-
-        if (data.status === "FAILED") {
-          throw new Error(data.errorMessage || "Generation failed")
-        }
-
-        setProgress(Math.min(90, attempts * 2.5))
-      } catch (error) {
-        setIsGenerating(false)
-        toast({
-          title: "Generation failed",
-          description: error instanceof Error ? error.message : "Something went wrong",
-          variant: "destructive",
-        })
-        return
-      }
-    }
-
-    if (pollCancelledRef.current) return
+  // Cancel the run in progress. The in-flight engine loops check
+  // pollCancelledRef and stop; this resets the UI immediately so the page
+  // does not sit on "Generating... 0%" after a cancel.
+  const handleCancel = () => {
+    pollCancelledRef.current = true
     setIsGenerating(false)
-    toast({ title: "Timeout", description: "Generation is taking longer than expected", variant: "destructive" })
+    setProgress(0)
+    setGenerationStatus("Generation cancelled.")
   }
 
   const handleDownload = async (url: string) => {
@@ -409,11 +456,14 @@ export default function GeneratePage() {
           </p>
         </div>
         <div className="flex items-center gap-4">
-          <span className="text-xs text-muted-foreground">build {BUILD_VERSION}</span>
           <span className="text-sm text-muted-foreground">
             {engine === "perchance" && perchanceEnabled ? (
               <>
                 {settings.numImages} {settings.numImages === 1 ? "image" : "images"} · no credits used (Perchance bridge)
+              </>
+            ) : engine === "flux-schnell" ? (
+              <>
+                {Math.min(4, settings.numImages)} {Math.min(4, settings.numImages) === 1 ? "image" : "images"} · FLUX Schnell · fast, no watermark
               </>
             ) : (
               <>
@@ -431,6 +481,17 @@ export default function GeneratePage() {
             Images are generated from your text prompt. Your uploaded photo is not used as the
             image input yet, so describe your product in the prompt below. The bridge only
             generates while its browser tabs are open.
+          </p>
+        </div>
+      ) : engine === "flux-schnell" ? (
+        <div className="rounded-lg border border-primary/30 bg-primary/5 px-4 py-3 text-sm">
+          <p className="font-medium">FLUX Schnell — fast · no watermark · needs Replicate key.</p>
+          <p className="text-muted-foreground mt-1">
+            Images are generated from your text prompt. Your uploaded photo is not used as the
+            image input yet, so describe your product in the prompt below. About $0.003 per
+            image, up to 4 images per run. If no Replicate key is set, generation will tell
+            you to add one in Admin → API Keys (or set REPLICATE_API_TOKEN) instead of
+            failing silently — Pollinations stays the free fallback.
           </p>
         </div>
       ) : (
@@ -609,15 +670,21 @@ export default function GeneratePage() {
                   }}
                 />
               </div>
-              <div>
+              <div className={pollinationsActive ? "opacity-60" : undefined}>
                 <Label htmlFor="negativePrompt">Negative Prompt</Label>
                 <textarea
                   id="negativePrompt"
-                  className="mt-1 w-full min-h-[80px] rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                  disabled={pollinationsActive}
+                  className="mt-1 w-full min-h-[80px] rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring disabled:cursor-not-allowed"
                   placeholder="What to avoid..."
                   value={settings.negativePrompt}
                   onChange={(e) => setSettings(prev => ({ ...prev, negativePrompt: e.target.value }))}
                 />
+                {pollinationsActive && (
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Not supported by this engine — it only applies on the Perchance bridge.
+                  </p>
+                )}
               </div>
             </CardContent>
           </Card>
@@ -629,20 +696,34 @@ export default function GeneratePage() {
               <CardTitle>Settings</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              {perchanceEnabled && (
-                <div>
-                  <Label>Generation Engine</Label>
-                  <Select value={engine} onValueChange={(v) => setEngine(v as "pollinations" | "perchance")}>
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="pollinations">Pollinations (free, no setup)</SelectItem>
-                      <SelectItem value="perchance">Perchance bridge</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              )}
+              <div>
+                <Label>Generation Engine</Label>
+                <Select value={engine} onValueChange={(v) => setEngine(v as "pollinations" | "perchance" | "flux-schnell")}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="pollinations">Pollinations (free, no setup)</SelectItem>
+                    <SelectItem value="flux-schnell">FLUX Schnell (fast, no watermark)</SelectItem>
+                    <SelectItem value="perchance" disabled={!perchanceEnabled}>
+                      Perchance bridge{perchanceEnabled ? "" : " (not configured)"}
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground mt-2">
+                  {engine === "flux-schnell"
+                    ? "FLUX Schnell — fast · no watermark · needs Replicate key (Admin → API Keys or REPLICATE_API_TOKEN). About $0.003/image, up to 4 per run."
+                    : engine === "perchance"
+                      ? "Perchance bridge — free · needs the bridge tabs open to generate."
+                      : "Pollinations — free · slow · watermarked. No key needed; this is the default when no Replicate key is set."}
+                </p>
+                {!perchanceEnabled && (
+                  <p className="text-xs text-muted-foreground mt-1">
+                    The Perchance bridge isn&apos;t configured on this deployment — set the
+                    NEXT_PUBLIC_PERCHANCE_* variables and redeploy to enable it.
+                  </p>
+                )}
+              </div>
 
               <div>
                 <Label>Aspect Ratio</Label>
@@ -674,7 +755,7 @@ export default function GeneratePage() {
                 </Select>
               </div>
 
-              <div>
+              <div className={pollinationsActive ? "opacity-60" : undefined}>
                 <Label>Guidance Scale: {settings.guidanceScale}</Label>
                 <input
                   type="range"
@@ -682,12 +763,18 @@ export default function GeneratePage() {
                   max="20"
                   step="0.5"
                   value={settings.guidanceScale}
+                  disabled={pollinationsActive}
                   onChange={(e) => setSettings(prev => ({ ...prev, guidanceScale: parseFloat(e.target.value) }))}
-                  className="w-full h-2 bg-muted rounded-lg appearance-none accent-primary"
+                  className="w-full h-2 bg-muted rounded-lg appearance-none accent-primary disabled:cursor-not-allowed"
                 />
+                {pollinationsActive && (
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Not supported by this engine — it only applies on the Perchance bridge.
+                  </p>
+                )}
               </div>
 
-              <div>
+              <div className="opacity-60">
                 <Label>Inference Steps: {settings.numInferenceSteps}</Label>
                 <input
                   type="range"
@@ -695,9 +782,13 @@ export default function GeneratePage() {
                   max="50"
                   step="5"
                   value={settings.numInferenceSteps}
+                  disabled
                   onChange={(e) => setSettings(prev => ({ ...prev, numInferenceSteps: parseInt(e.target.value) }))}
-                  className="w-full h-2 bg-muted rounded-lg appearance-none accent-primary"
+                  className="w-full h-2 bg-muted rounded-lg appearance-none accent-primary disabled:cursor-not-allowed"
                 />
+                <p className="text-xs text-muted-foreground mt-1">
+                  Not supported by either engine yet — changing it has no effect.
+                </p>
               </div>
 
               <div>
@@ -727,14 +818,26 @@ export default function GeneratePage() {
                 ) : (
                   <>
                     <Sparkles className="mr-2 h-5 w-5" />
-                    Generate {settings.numImages} Images
+                    Generate {engine === "flux-schnell" ? Math.min(4, settings.numImages) : settings.numImages} Images
                   </>
                 )}
               </Button>
+              {isGenerating && (
+                <Button
+                  onClick={handleCancel}
+                  variant="secondary"
+                  className="w-full mt-3"
+                  size="lg"
+                >
+                  Cancel
+                </Button>
+              )}
               <p className="text-center text-sm text-primary-foreground/70 mt-3">
                 {engine === "perchance" && perchanceEnabled
                   ? `Estimated time: ~${settings.numImages * 10}-${settings.numImages * 20} seconds via the Perchance bridge`
-                  : `Estimated time: ~${settings.numImages * 15}-${settings.numImages * 45} seconds (free API — about 1 image per 45 seconds)`}
+                  : engine === "flux-schnell"
+                    ? `Estimated time: a few seconds for up to ${Math.min(4, settings.numImages)} images via FLUX Schnell`
+                    : `Estimated time: ~${settings.numImages * 15}-${settings.numImages * 45} seconds (free API — about 1 image per 45 seconds)`}
               </p>
               {generationStatus && (
                 <p className="text-center text-sm text-primary-foreground/90 mt-1">{generationStatus}</p>

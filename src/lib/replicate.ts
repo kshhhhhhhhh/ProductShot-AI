@@ -7,6 +7,10 @@ export const replicate = new Replicate({
 export const MODELS = {
   SDXL_CONTROLNET: "stability-ai/sdxl:39ed52f2a78e934b3ba6e2a89f5b1c712de7dfea535525255b1aa35c5565e08b",
   FLUX: "black-forest-labs/flux-dev",
+  // FLUX Schnell — the light path for the Generate page: $0.003/image,
+  // Apache 2.0 (commercial use OK). Do NOT use MODELS.FLUX (flux-dev)
+  // for this path: $0.025/image and a non-commercial licence.
+  FLUX_SCHNELL: "black-forest-labs/flux-schnell",
   REMBG: "cjwbw/rembg:fb8af171cfa1616ddcf1242c093f9c46bcada5ad4cf6f2fbe8b81b330ec5c51e",
 } as const
 

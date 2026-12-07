@@ -8,8 +8,8 @@ import { Toaster } from "@/components/ui/toaster"
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" })
 
 export const metadata: Metadata = {
-  title: "ProductShot AI - Professional Product Photos in Seconds",
-  description: "Generate studio-quality product photos using AI. Upload one image, get dozens of professional variations with perfect backgrounds, lighting, and shadows.",
+  title: "ProductShot AI - Professional Product Photos with AI",
+  description: "Generate studio-style product photos with AI from a text prompt. Free to try — no API key, no setup. About one image every 45 seconds on the free engine.",
   keywords: ["AI product photography", "product photos", "e-commerce images", "AI background generator", "product photography SaaS"],
   authors: [{ name: "ProductShot AI" }],
   creator: "ProductShot AI",
@@ -18,18 +18,15 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     locale: "en_US",
-    url: "https://productshot.ai",
-    title: "ProductShot AI - Professional Product Photos in Seconds",
-    description: "Generate studio-quality product photos using AI. Upload one image, get dozens of professional variations.",
+    url: "https://productshot-ai-keshavsharmaksh-7587.vercel.app/",
+    title: "ProductShot AI - Professional Product Photos with AI",
+    description: "Generate studio-style product photos with AI from a text prompt.",
     siteName: "ProductShot AI",
   },
   twitter: {
     card: "summary_large_image",
     title: "ProductShot AI",
-    description: "Generate studio-quality product photos using AI.",
-  },
-  verification: {
-    google: "google-site-verification-code",
+    description: "Generate studio-style product photos with AI from a text prompt.",
   },
 }
 

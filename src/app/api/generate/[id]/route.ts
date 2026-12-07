@@ -15,6 +15,17 @@ export async function GET(
 
     const { id } = await params
 
+    // No database configured (e.g. a deployment without DATABASE_URL):
+    // generation history lives in the database, so say so with a clean
+    // 503 instead of crashing in Prisma, which throws "Environment
+    // variable not found: DATABASE_URL".
+    if (!process.env.DATABASE_URL) {
+      return NextResponse.json(
+        { error: "Generation history isn't available — no database is configured on this deployment." },
+        { status: 503 }
+      )
+    }
+
     const generation = await prisma.generation.findUnique({
       where: { id },
       include: { user: true },

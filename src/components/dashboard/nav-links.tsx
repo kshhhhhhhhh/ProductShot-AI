@@ -11,6 +11,7 @@ import {
   CreditCard,
   BarChart3,
   Sparkles,
+  KeyRound,
   type LucideIcon,
 } from "lucide-react"
 
@@ -18,6 +19,10 @@ export interface DashboardNavItem {
   name: string
   href: string
   icon: LucideIcon
+  /** Match this path exactly instead of by prefix (for parent pages). */
+  exact?: boolean
+  /** Only rendered for the owner (the dashboard layout decides). */
+  ownerOnly?: boolean
 }
 
 export const dashboardNavigation: DashboardNavItem[] = [
@@ -27,19 +32,31 @@ export const dashboardNavigation: DashboardNavItem[] = [
   { name: "Brand Kits", href: "/dashboard/brand-kits", icon: Package },
   { name: "Analytics", href: "/dashboard/analytics", icon: BarChart3 },
   { name: "Billing", href: "/dashboard/billing", icon: CreditCard },
-  { name: "Settings", href: "/dashboard/settings", icon: Settings },
+  { name: "Settings", href: "/dashboard/settings", icon: Settings, exact: true },
+  { name: "API Keys", href: "/dashboard/settings/api-keys", icon: KeyRound, ownerOnly: true },
 ]
 
-export function DashboardNavLinks({ onNavigate }: { onNavigate?: () => void }) {
+export function DashboardNavLinks({
+  onNavigate,
+  showApiKeys = false,
+}: {
+  onNavigate?: () => void
+  /** True only for the owner — hides the API Keys link from everyone else. */
+  showApiKeys?: boolean
+}) {
   const pathname = usePathname()
   return (
     <>
-      {dashboardNavigation.map((item) => {
+      {dashboardNavigation
+        .filter((item) => !item.ownerOnly || showApiKeys)
+        .map((item) => {
         // "/dashboard" must match exactly: every sub-page path starts with
         // "/dashboard/", so a prefix match would highlight Dashboard too.
+        // Settings is also exact, so its sub-page API Keys does not light
+        // up Settings as well.
         const isActive =
-          item.href === "/dashboard"
-            ? pathname === "/dashboard"
+          item.href === "/dashboard" || item.exact
+            ? pathname === item.href
             : pathname === item.href || pathname.startsWith(item.href + "/")
         return (
           <Link

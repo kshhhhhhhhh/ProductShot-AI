@@ -1,6 +1,14 @@
 # ProductShot AI — AI Product Photography SaaS
 
-Generate studio-quality product photos in seconds using AI. Upload one product image, get dozens of professional variations with perfect backgrounds, lighting, and shadows.
+Describe a product in words and get studio-style product photos from AI. The free
+engine generates from your text prompt — about one image every 45 seconds, at
+around 768px, with a small watermark. Your uploaded photo is not used as an
+input by the free engine yet.
+
+> **Licence:** ProductShot AI is commercial software. The source code is sold
+> under a commercial licence (see [LICENSE](LICENSE)) for the buyer's own use
+> and may not be redistributed or resold. It is not open source and not free
+> to clone.
 
 ## 🚀 Tech Stack
 
@@ -13,7 +21,7 @@ Generate studio-quality product photos in seconds using AI. Upload one product i
 | **Auth** | Clerk |
 | **Payments** | Stripe (Subscriptions + Usage-based) |
 | **File Upload** | UploadThing |
-| **AI Generation** | Replicate (SDXL ControlNet) |
+| **AI Generation** | Pollinations.ai (free engine, live now — text-to-image); Replicate FLUX Schnell planned |
 | **Background Jobs** | Inngest |
 | **Email** | Resend (configured) |
 | **Deployment** | Vercel (recommended) |
@@ -21,14 +29,14 @@ Generate studio-quality product photos in seconds using AI. Upload one product i
 
 ## ✨ Features
 
-- **AI Background Generation**: 8+ styles (Studio, Lifestyle, Outdoor, Seasonal, Dark, Gradient, Minimal)
-- **Batch Processing**: Generate up to 50 variations per upload
-- **Brand Kits**: Save colors, logos, style presets for consistent catalog imagery
-- **4K Export**: Production-ready high-resolution images
-- **Multi-platform Export**: Presets for Amazon, Shopify, Instagram, TikTok, Etsy
-- **API Access**: REST API for high-volume automation (Business+)
+- **AI Background Generation**: 8+ styles (Studio, Lifestyle, Outdoor, Seasonal, Dark, Gradient, Minimal) — generated from your text prompt
+- **Batch Processing**: Generate up to 20 images per run (the free engine makes about one image every 45 seconds, so a batch takes a few minutes)
+- **Brand Kits**: Planned — save colors, logos, style presets for consistent catalog imagery (needs a connected database)
+- **Export**: Download generated images at the size the free engine returns (around 768px); a small Pollinations watermark is included on free images
+- **Multi-platform Export**: Generated images are ready to upload to Amazon, Shopify, Instagram, TikTok, Etsy
+- **API Access**: Planned for Business+ plans (not available yet)
 - **White-label**: Remove branding (Business+)
-- **Real-time Progress**: WebSocket-powered generation status updates
+- **Real-time Progress**: Per-image progress shown while a run is in progress
 
 ## 📋 Prerequisites
 
@@ -42,11 +50,9 @@ Generate studio-quality product photos in seconds using AI. Upload one product i
 
 ## 🛠️ Quick Start
 
-### 1. Clone & Install
+### 1. Install
 
 ```bash
-git clone <your-repo>
-cd productshot-ai
 npm install
 ```
 
@@ -156,8 +162,8 @@ src/
 | Plan | Monthly Generations | Price (Monthly) | Price (Annual) | Key Features |
 |------|---------------------|-----------------|----------------|--------------|
 | **Free** | 10 | $0 | — | Basic styles, single gen, watermarked |
-| **Pro** | 500 | $29 | $290 | Batch, Brand Kit, 4K, no watermark, priority |
-| **Business** | 2,000 | $99 | $990 | API, white-label, dedicated queue, custom models |
+| **Pro** | 500 | $29 | $290 | Batch (up to 20), Brand Kit, no watermark, priority |
+| **Business** | 2,000 | $99 | $990 | API (planned), white-label, dedicated queue, custom models |
 | **Enterprise** | Unlimited | Custom | Custom | SLA, on-premise, SSO, dedicated support |
 
 ## 🔌 API Reference
@@ -254,21 +260,13 @@ npm run db:push
 - All API routes protected by Clerk authentication
 - Stripe webhooks verified with signing secret
 - File uploads validated (type, size, count)
-- Rate limiting on generation endpoints
 - No secrets in client bundle
-- CSP headers configured
-
-## 🤝 Contributing
-
-1. Fork the repository
-2. Create feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit changes (`git commit -m 'Add amazing feature'`)
-4. Push to branch (`git push origin feature/amazing-feature`)
-5. Open Pull Request
 
 ## 📄 License
 
-MIT License — see [LICENSE](LICENSE) for details.
+Proprietary commercial licence — see [LICENSE](LICENSE). The source code is
+sold for the buyer's own use and may not be redistributed or resold. It is
+not open source; do not fork, copy, or share it.
 
 ## 🙋 Support
 

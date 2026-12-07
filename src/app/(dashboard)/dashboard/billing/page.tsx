@@ -1,36 +1,23 @@
-import Link from "next/link"
-import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { BillingClient } from "@/components/billing/billing-client"
 
-export default function BillingPage() {
-  return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold">Billing</h1>
-        <p className="text-muted-foreground mt-1">Your subscription and payment details.</p>
-      </div>
-      <Card>
-        <CardHeader>
-          <CardTitle>Subscription</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <p className="text-muted-foreground">
-            You&apos;re on the Free plan (10 generations per month). Paid
-            checkout isn&apos;t available yet — Stripe isn&apos;t configured on
-            this deployment, so upgrades can&apos;t be completed here. Once
-            checkout is set up, your plan and invoices will appear on this
-            page.
-          </p>
-          <div className="flex flex-col sm:flex-row gap-3">
-            <Button asChild>
-              <Link href="/pricing">View Plans</Link>
-            </Button>
-            <Button variant="outline" asChild>
-              <Link href="/dashboard">Back to Dashboard</Link>
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
-    </div>
-  )
+const PLAN_NAMES: Record<string, string> = {
+  pro: "PRO",
+  business: "BUSINESS",
+}
+
+export default async function BillingPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ plan?: string; checkout?: string }>
+}) {
+  const params = await searchParams
+  // A plan carried through sign-up (or picked on /pricing) is shown as a
+  // pre-selected checkout, not silently dropped.
+  const planParam =
+    params.plan && params.plan.toLowerCase() in PLAN_NAMES
+      ? (PLAN_NAMES[params.plan.toLowerCase()] as "PRO" | "BUSINESS")
+      : null
+  const checkoutSuccess = params.checkout === "success"
+
+  return <BillingClient planParam={planParam} checkoutSuccess={checkoutSuccess} />
 }
