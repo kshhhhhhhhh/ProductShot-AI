@@ -50,13 +50,50 @@ export default function GeneratePage() {
   // runs when it is configured AND explicitly picked below. FLUX Schnell
   // is the fast, watermark-free option but needs a Replicate key (Admin
   // → API Keys or REPLICATE_API_TOKEN); without one the route answers
-  // 503 and the page falls back to Pollinations.
-  const [engine, setEngine] = useState<"pollinations" | "perchance" | "flux-schnell">("pollinations")
-  // Negative prompt / guidance scale only apply on the Perchance bridge.
-  // Pollinations and FLUX Schnell ignore them, so the controls are
-  // disabled while either of those engines is active. Inference steps
-  // do nothing on any engine and are always disabled.
-  const pollinationsActive = engine !== "perchance" || !perchanceEnabled
+  // 503 and the page falls back to Pollinations. SDXL ControlNet is the
+  // photo-using path: the uploaded product photo IS the input.
+  const [engine, setEngine] = useState<"pollinations" | "perchance" | "flux-schnell" | "sdxl">("pollinations")
+  // Whether the server has a Replicate key (GET /api/generate-flux).
+  // The default engine is decided server-side, not guessed client-side:
+  // FLUX Schnell when a key is set, Pollinations otherwise. The page
+  // starts on Pollinations and only switches once the server confirms
+  // a key, so a keyless deployment never pre-selects the fast engine.
+  const [fluxAvailable, setFluxAvailable] = useState<boolean | null>(null)
+  const engineChosenRef = useRef(false)
+  useEffect(() => {
+    let cancelled = false
+    fetch("/api/generate-flux")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (cancelled || !data) return
+        const available = data?.configured === true
+        setFluxAvailable(available)
+        if (available && !engineChosenRef.current) {
+          setEngine("flux-schnell")
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setFluxAvailable(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+  // Negative prompt / guidance scale / inference steps only apply on
+  // the SDXL photo path and the Perchance bridge. Pollinations and
+  // FLUX Schnell ignore them, so the controls are disabled while
+  // either of those engines is active.
+  const advancedSettingsSupported = engine === "sdxl" || (engine === "perchance" && perchanceEnabled)
+  // The Generation row of the last SDXL run — "more variations" and
+  // upscaling hang off it.
+  const [lastGenerationId, setLastGenerationId] = useState<string | null>(null)
+  const [lastEngine, setLastEngine] = useState<string | null>(null)
+  const [isLoadingMore, setIsLoadingMore] = useState(false)
+  const [upscaleScale, setUpscaleScale] = useState<2 | 4>(2)
+  const [isUpscaling, setIsUpscaling] = useState(false)
+  const [upscaleInfo, setUpscaleInfo] = useState<string | null>(null)
+  const [elapsedSeconds, setElapsedSeconds] = useState(0)
+  const sdxlAbortRef = useRef<AbortController | null>(null)
   const [generationStatus, setGenerationStatus] = useState<string | null>(null)
   // A failed generation must NEVER fail silently (bridgefix-2): a toast
   // alone was not enough — the 2026-12-02 live proof ended with the UI
@@ -386,17 +423,250 @@ export default function GeneratePage() {
     }
   }
 
+  const handleSdxlGenerate = async () => {
+    // SDXL ControlNet is the photo-using path: the uploaded product
+    // photo IS the input (img2img), re-shot in the scene from the
+    // prompt. Requires a photo, a Replicate key and an UploadThing
+    // token on the server — the route answers 503 with setup guidance
+    // when either is missing. Runs inline on the server (no Inngest),
+    // so progress here is staged: uploading → generating → done, with
+    // elapsed seconds while the model runs (~30–60s for 4 images).
+    if (!image) {
+      setGenerationError(
+        "Upload a product photo first — SDXL ControlNet uses your photo as the input image."
+      )
+      return
+    }
+    const style = BACKGROUND_STYLES.find((s) => s.id === settings.backgroundStyle) ?? BACKGROUND_STYLES[0]
+    const prompt = settings.prompt.trim() || style.prompt
+    // SDXL returns at most 4 outputs per call — the route clamps, but
+    // say so up front so the count on the button is honest.
+    const count = Math.min(4, settings.numImages)
+
+    setIsGenerating(true)
+    setProgress(0)
+    setResults([])
+    setCurrentResultIndex(0)
+    setLastGenerationId(null)
+    setLastEngine(null)
+    setUpscaleInfo(null)
+    setElapsedSeconds(0)
+    setGenerationStatus("Uploading your photo…")
+    setGenerationError(null)
+    pollCancelledRef.current = false
+    const controller = new AbortController()
+    sdxlAbortRef.current = controller
+    const timer = setInterval(() => setElapsedSeconds((s) => s + 1), 1000)
+
+    try {
+      const formData = new FormData()
+      formData.append("image", image)
+      formData.append(
+        "settings",
+        JSON.stringify({
+          prompt,
+          negativePrompt: settings.negativePrompt,
+          aspectRatio: settings.aspectRatio,
+          numImages: count,
+          guidanceScale: settings.guidanceScale,
+          numInferenceSteps: settings.numInferenceSteps,
+          seed: settings.seed,
+        })
+      )
+      setProgress(15)
+      setGenerationStatus("Photo uploaded — generating with SDXL ControlNet…")
+      const response = await fetch("/api/generate", {
+        method: "POST",
+        body: formData,
+        signal: controller.signal,
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        const message =
+          typeof data?.error === "string" && data.error
+            ? data.error
+            : `SDXL generation failed (HTTP ${response.status}).`
+        throw new Error(message)
+      }
+      const urls = Array.isArray(data?.urls) ? data.urls.filter((u: unknown) => typeof u === "string") : []
+      if (controller.signal.aborted) return
+      if (urls.length > 0) {
+        setResults(urls)
+        setCurrentResultIndex(0)
+        setProgress(100)
+        if (typeof data?.generationId === "string") {
+          setLastGenerationId(data.generationId)
+          setLastEngine("sdxl")
+        }
+        setGenerationStatus(null)
+        setGenerationError(null)
+        requestAnimationFrame(() => resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }))
+        toast({
+          title: "Success!",
+          description: `Your images are ready (${urls.length} image${urls.length === 1 ? "" : "s"}) — SDXL ControlNet re-shot your photo.${typeof data?.creditsUsed === "number" ? ` ${data.creditsUsed} credit${data.creditsUsed === 1 ? "" : "s"} used.` : ""}`,
+        })
+      } else {
+        setGenerationError("SDXL finished but returned no images. Please try again — no credits were used.")
+      }
+    } catch (error) {
+      if (controller.signal.aborted) return
+      const message = error instanceof Error ? error.message : "Something went wrong"
+      setGenerationError(message)
+      toast({
+        title: "Generation failed",
+        description: message,
+        variant: "destructive",
+      })
+    } finally {
+      clearInterval(timer)
+      sdxlAbortRef.current = null
+      // On cancel, keep the "Generation cancelled." status the cancel
+      // handler set — the other engines guard the same way.
+      if (!pollCancelledRef.current) {
+        setIsGenerating(false)
+        setGenerationStatus(null)
+      }
+      setElapsedSeconds(0)
+    }
+  }
+
+  const handleMoreVariations = async () => {
+    // A fresh set of up to 4 images from the same photo + prompt, with
+    // a new random seed each set, appended to the same Generation row.
+    if (!lastGenerationId || isLoadingMore) return
+    setIsLoadingMore(true)
+    setGenerationError(null)
+    setGenerationStatus("Generating 4 more variations…")
+    try {
+      const response = await fetch("/api/generate-variations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          generationId: lastGenerationId,
+          numImages: Math.min(4, settings.numImages),
+        }),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        const message =
+          typeof data?.error === "string" && data.error
+            ? data.error
+            : `Variations failed (HTTP ${response.status}).`
+        throw new Error(message)
+      }
+      const newUrls = Array.isArray(data?.newUrls)
+        ? data.newUrls.filter((u: unknown) => typeof u === "string")
+        : []
+      if (newUrls.length === 0) {
+        setGenerationError("The variation run finished but returned no images — no credits were used.")
+        return
+      }
+      const firstNewIndex = Array.isArray(data?.totalUrls)
+        ? Math.max(0, data.totalUrls.length - newUrls.length)
+        : results.length
+      setResults((prev) => [...prev, ...newUrls])
+      setCurrentResultIndex(firstNewIndex)
+      toast({
+        title: "More variations ready",
+        description: `${newUrls.length} new image${newUrls.length === 1 ? "" : "s"} added to this set.`,
+      })
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Something went wrong"
+      setGenerationError(message)
+      toast({
+        title: "Variations failed",
+        description: message,
+        variant: "destructive",
+      })
+    } finally {
+      setIsLoadingMore(false)
+      setGenerationStatus(null)
+    }
+  }
+
+  const handleUpscale = async () => {
+    // Genuine upscaling via Real-ESRGAN: 2× → 2048px (HD), 4× → 4096px
+    // (4K) from a 1024px source. The upscaled image is appended to the
+    // results and shown with its real measured dimensions. Browser-only
+    // blob: URLs (Pollinations) cannot be upscaled — Replicate cannot
+    // fetch them — so the button is disabled for those.
+    const currentUrl = results[currentResultIndex]
+    if (!currentUrl || isUpscaling) return
+    if (currentUrl.startsWith("blob:")) {
+      setGenerationError(
+        "This image lives only in your browser (Pollinations free tier) — download it first. Replicate cannot fetch browser-only images."
+      )
+      return
+    }
+    setIsUpscaling(true)
+    setGenerationError(null)
+    setGenerationStatus(`Upscaling ${upscaleScale}× with Real-ESRGAN…`)
+    try {
+      const response = await fetch("/api/upscale", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ imageUrl: currentUrl, scale: upscaleScale }),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        const message =
+          typeof data?.error === "string" && data.error
+            ? data.error
+            : `Upscale failed (HTTP ${response.status}).`
+        throw new Error(message)
+      }
+      const url = data?.url
+      if (typeof url !== "string" || !url) {
+        throw new Error("Upscale finished but returned no image.")
+      }
+      const dims =
+        typeof data?.width === "number" &&
+        typeof data?.height === "number" &&
+        data.width > 0
+          ? `${data.width}×${data.height}`
+          : null
+      const label = typeof data?.label === "string" ? data.label : `${upscaleScale}×`
+      setResults((prev) => [...prev, url])
+      setCurrentResultIndex(results.length)
+      setUpscaleInfo(
+        dims
+          ? `Upscaled to ${dims} (${label})${data?.dimensionsVerified ? "" : " — dimensions estimated, not verified"}`
+          : `Upscaled ${upscaleScale}×`
+      )
+      toast({
+        title: "Upscaled!",
+        description: dims ? `Now ${dims} (${label}).` : `Upscaled ${upscaleScale}×.`,
+      })
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Something went wrong"
+      setGenerationError(message)
+      toast({
+        title: "Upscale failed",
+        description: message,
+        variant: "destructive",
+      })
+    } finally {
+      setIsUpscaling(false)
+      setGenerationStatus(null)
+    }
+  }
+
   const handleGenerate = async () => {
     // Pollinations is the default engine — free, no key, no bridge tabs.
     // Perchance only runs when it is configured AND explicitly picked.
     // FLUX Schnell runs when picked; without a Replicate key its route
     // answers 503 and the page shows the guidance instead of crashing.
+    // SDXL ControlNet is the photo-using path and needs an upload.
     if (engine === "perchance" && perchanceEnabled) {
       await handlePerchanceGenerate()
       return
     }
     if (engine === "flux-schnell") {
       await handleFluxGenerate()
+      return
+    }
+    if (engine === "sdxl") {
+      await handleSdxlGenerate()
       return
     }
     await handlePollinationsGenerate()
@@ -411,6 +681,10 @@ export default function GeneratePage() {
   // does not sit on "Generating... 0%" after a cancel.
   const handleCancel = () => {
     pollCancelledRef.current = true
+    // Abort the in-flight SDXL request too. The server may still finish
+    // that run in the background — if it does, the images appear in
+    // History; nothing is charged until a run actually succeeds.
+    sdxlAbortRef.current?.abort()
     setIsGenerating(false)
     setProgress(0)
     setGenerationStatus("Generation cancelled.")
@@ -461,6 +735,10 @@ export default function GeneratePage() {
               <>
                 {settings.numImages} {settings.numImages === 1 ? "image" : "images"} · no credits used (Perchance bridge)
               </>
+            ) : engine === "sdxl" ? (
+              <>
+                {Math.min(4, settings.numImages)} {Math.min(4, settings.numImages) === 1 ? "image" : "images"} · SDXL ControlNet · uses your photo
+              </>
             ) : engine === "flux-schnell" ? (
               <>
                 {Math.min(4, settings.numImages)} {Math.min(4, settings.numImages) === 1 ? "image" : "images"} · FLUX Schnell · fast, no watermark
@@ -481,6 +759,17 @@ export default function GeneratePage() {
             Images are generated from your text prompt. Your uploaded photo is not used as the
             image input yet, so describe your product in the prompt below. The bridge only
             generates while its browser tabs are open.
+          </p>
+        </div>
+      ) : engine === "sdxl" ? (
+        <div className="rounded-lg border border-primary/30 bg-primary/5 px-4 py-3 text-sm">
+          <p className="font-medium">SDXL ControlNet — uses your photo · needs Replicate key + UploadThing token.</p>
+          <p className="text-muted-foreground mt-1">
+            Your uploaded photo is the input: SDXL re-shoots it in the scene from your prompt.
+            Up to 4 images per run, about 30–60 seconds. Use &ldquo;More variations&rdquo; below the
+            results for extra sets. 1 credit per image; the Free plan includes 10 per month.
+            If a key is missing, generation will tell you to add it in Admin → API Keys instead
+            of failing silently.
           </p>
         </div>
       ) : engine === "flux-schnell" ? (
@@ -572,7 +861,9 @@ export default function GeneratePage() {
         <div className="lg:col-span-2 space-y-6">
           <Card>
             <CardHeader>
-              <CardTitle>Product Photo (optional reference)</CardTitle>
+              <CardTitle>
+                {engine === "sdxl" ? "Product Photo (required for SDXL)" : "Product Photo (optional reference)"}
+              </CardTitle>
             </CardHeader>
             <CardContent>
               <div {...getRootProps()} className={`
@@ -608,7 +899,9 @@ export default function GeneratePage() {
                 )}
               </div>
               <p className="text-sm text-muted-foreground mt-3">
-                Optional reference only — this photo is not sent to the generator in this version.
+                {engine === "sdxl"
+                  ? "Required for SDXL — this photo is the input image. SDXL re-shoots it in the scene from your prompt."
+                  : "Optional reference only — this photo is not sent to the generator in this version. Pick SDXL ControlNet above to generate from your photo."}
               </p>
             </CardContent>
           </Card>
@@ -670,19 +963,19 @@ export default function GeneratePage() {
                   }}
                 />
               </div>
-              <div className={pollinationsActive ? "opacity-60" : undefined}>
+              <div className={!advancedSettingsSupported ? "opacity-60" : undefined}>
                 <Label htmlFor="negativePrompt">Negative Prompt</Label>
                 <textarea
                   id="negativePrompt"
-                  disabled={pollinationsActive}
+                  disabled={!advancedSettingsSupported}
                   className="mt-1 w-full min-h-[80px] rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring disabled:cursor-not-allowed"
                   placeholder="What to avoid..."
                   value={settings.negativePrompt}
                   onChange={(e) => setSettings(prev => ({ ...prev, negativePrompt: e.target.value }))}
                 />
-                {pollinationsActive && (
+                {!advancedSettingsSupported && (
                   <p className="text-xs text-muted-foreground mt-1">
-                    Not supported by this engine — it only applies on the Perchance bridge.
+                    Not supported by this engine — it only applies on SDXL ControlNet and the Perchance bridge.
                   </p>
                 )}
               </div>
@@ -698,13 +991,14 @@ export default function GeneratePage() {
             <CardContent className="space-y-4">
               <div>
                 <Label>Generation Engine</Label>
-                <Select value={engine} onValueChange={(v) => setEngine(v as "pollinations" | "perchance" | "flux-schnell")}>
+                <Select value={engine} onValueChange={(v) => { engineChosenRef.current = true; setEngine(v as "pollinations" | "perchance" | "flux-schnell" | "sdxl") }}>
                   <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="pollinations">Pollinations (free, no setup)</SelectItem>
                     <SelectItem value="flux-schnell">FLUX Schnell (fast, no watermark)</SelectItem>
+                    <SelectItem value="sdxl">SDXL ControlNet (uses your photo)</SelectItem>
                     <SelectItem value="perchance" disabled={!perchanceEnabled}>
                       Perchance bridge{perchanceEnabled ? "" : " (not configured)"}
                     </SelectItem>
@@ -713,10 +1007,18 @@ export default function GeneratePage() {
                 <p className="text-xs text-muted-foreground mt-2">
                   {engine === "flux-schnell"
                     ? "FLUX Schnell — fast · no watermark · needs Replicate key (Admin → API Keys or REPLICATE_API_TOKEN). About $0.003/image, up to 4 per run."
-                    : engine === "perchance"
-                      ? "Perchance bridge — free · needs the bridge tabs open to generate."
-                      : "Pollinations — free · slow · watermarked. No key needed; this is the default when no Replicate key is set."}
+                    : engine === "sdxl"
+                      ? "SDXL ControlNet — re-shoots your uploaded photo in the scene. Needs a photo, a Replicate key and an UploadThing token. Up to 4 images per run, 1 credit each."
+                      : engine === "perchance"
+                        ? "Perchance bridge — free · needs the bridge tabs open to generate."
+                        : "Pollinations — free · slow · watermarked. No key needed; this is the default when no Replicate key is set."}
                 </p>
+                {fluxAvailable === false && (
+                  <p className="text-xs text-muted-foreground mt-1">
+                    No Replicate key is set, so FLUX Schnell and SDXL ControlNet will ask you
+                    to add one in Admin → API Keys. Pollinations is the working fallback.
+                  </p>
+                )}
                 {!perchanceEnabled && (
                   <p className="text-xs text-muted-foreground mt-1">
                     The Perchance bridge isn&apos;t configured on this deployment — set the
@@ -753,9 +1055,15 @@ export default function GeneratePage() {
                     ))}
                   </SelectContent>
                 </Select>
+                {(engine === "sdxl" || engine === "flux-schnell") && (
+                  <p className="text-xs text-muted-foreground mt-1">
+                    This engine makes at most 4 images per run — pick more than 4 and the run is capped at 4.
+                    {engine === "sdxl" ? " Use “More variations” below the results for extra sets." : ""}
+                  </p>
+                )}
               </div>
 
-              <div className={pollinationsActive ? "opacity-60" : undefined}>
+              <div className={!advancedSettingsSupported ? "opacity-60" : undefined}>
                 <Label>Guidance Scale: {settings.guidanceScale}</Label>
                 <input
                   type="range"
@@ -763,18 +1071,18 @@ export default function GeneratePage() {
                   max="20"
                   step="0.5"
                   value={settings.guidanceScale}
-                  disabled={pollinationsActive}
+                  disabled={!advancedSettingsSupported}
                   onChange={(e) => setSettings(prev => ({ ...prev, guidanceScale: parseFloat(e.target.value) }))}
                   className="w-full h-2 bg-muted rounded-lg appearance-none accent-primary disabled:cursor-not-allowed"
                 />
-                {pollinationsActive && (
+                {!advancedSettingsSupported && (
                   <p className="text-xs text-muted-foreground mt-1">
-                    Not supported by this engine — it only applies on the Perchance bridge.
+                    Not supported by this engine — it only applies on SDXL ControlNet and the Perchance bridge.
                   </p>
                 )}
               </div>
 
-              <div className="opacity-60">
+              <div className={!advancedSettingsSupported ? "opacity-60" : undefined}>
                 <Label>Inference Steps: {settings.numInferenceSteps}</Label>
                 <input
                   type="range"
@@ -782,12 +1090,14 @@ export default function GeneratePage() {
                   max="50"
                   step="5"
                   value={settings.numInferenceSteps}
-                  disabled
+                  disabled={!advancedSettingsSupported}
                   onChange={(e) => setSettings(prev => ({ ...prev, numInferenceSteps: parseInt(e.target.value) }))}
                   className="w-full h-2 bg-muted rounded-lg appearance-none accent-primary disabled:cursor-not-allowed"
                 />
                 <p className="text-xs text-muted-foreground mt-1">
-                  Not supported by either engine yet — changing it has no effect.
+                  {advancedSettingsSupported
+                    ? "Applies on SDXL ControlNet — more steps is slower but more detailed."
+                    : "Not supported by this engine — it only applies on SDXL ControlNet and the Perchance bridge."}
                 </p>
               </div>
 
@@ -818,7 +1128,7 @@ export default function GeneratePage() {
                 ) : (
                   <>
                     <Sparkles className="mr-2 h-5 w-5" />
-                    Generate {engine === "flux-schnell" ? Math.min(4, settings.numImages) : settings.numImages} Images
+                    Generate {(engine === "flux-schnell" || engine === "sdxl") ? Math.min(4, settings.numImages) : settings.numImages} Images
                   </>
                 )}
               </Button>
@@ -837,10 +1147,17 @@ export default function GeneratePage() {
                   ? `Estimated time: ~${settings.numImages * 10}-${settings.numImages * 20} seconds via the Perchance bridge`
                   : engine === "flux-schnell"
                     ? `Estimated time: a few seconds for up to ${Math.min(4, settings.numImages)} images via FLUX Schnell`
-                    : `Estimated time: ~${settings.numImages * 15}-${settings.numImages * 45} seconds (free API — about 1 image per 45 seconds)`}
+                    : engine === "sdxl"
+                      ? `Estimated time: ~30–60 seconds for up to ${Math.min(4, settings.numImages)} images via SDXL ControlNet`
+                      : `Estimated time: ~${settings.numImages * 15}-${settings.numImages * 45} seconds (free API — about 1 image per 45 seconds)`}
               </p>
               {generationStatus && (
-                <p className="text-center text-sm text-primary-foreground/90 mt-1">{generationStatus}</p>
+                <p className="text-center text-sm text-primary-foreground/90 mt-1">
+                  {generationStatus}
+                  {engine === "sdxl" && isGenerating && elapsedSeconds > 0
+                    ? ` (${elapsedSeconds}s — usually 30–60s)`
+                    : ""}
+                </p>
               )}
             </CardContent>
           </Card>
@@ -896,6 +1213,54 @@ export default function GeneratePage() {
                 />
               ))}
             </div>
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+              {lastEngine === "sdxl" && lastGenerationId && (
+                <Button
+                  variant="outline"
+                  onClick={handleMoreVariations}
+                  disabled={isLoadingMore || isGenerating}
+                >
+                  {isLoadingMore ? (
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  ) : (
+                    <Sparkles className="mr-2 h-4 w-4" />
+                  )}
+                  More variations (up to 4)
+                </Button>
+              )}
+              <div className="flex items-center gap-2">
+                <Select value={String(upscaleScale)} onValueChange={(v) => setUpscaleScale(v === "4" ? 4 : 2)}>
+                  <SelectTrigger className="w-[140px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="2">Upscale 2× (HD)</SelectItem>
+                    <SelectItem value="4">Upscale 4× (4K)</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Button
+                  variant="outline"
+                  onClick={handleUpscale}
+                  disabled={isUpscaling || isGenerating || results[currentResultIndex]?.startsWith("blob:")}
+                >
+                  {isUpscaling ? (
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  ) : (
+                    <Download className="mr-2 h-4 w-4" />
+                  )}
+                  Upscale / download HD
+                </Button>
+              </div>
+            </div>
+            {results[currentResultIndex]?.startsWith("blob:") && (
+              <p className="text-center text-xs text-muted-foreground mt-2">
+                Upscaling needs a public image URL — Pollinations images live only in your
+                browser, so download one first. SDXL and FLUX images upscale directly.
+              </p>
+            )}
+            {upscaleInfo && (
+              <p className="text-center text-sm mt-2">{upscaleInfo}</p>
+            )}
           </CardContent>
         </Card>
       )}
