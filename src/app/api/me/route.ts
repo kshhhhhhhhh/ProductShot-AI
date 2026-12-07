@@ -24,6 +24,8 @@ export async function GET() {
       generationsUsed: 0,
       totalGenerations: 0,
       generationsReset: null,
+      stripeCurrentPeriodEnd: null,
+      hasStripeCustomer: false,
     })
 
   try {
@@ -68,6 +70,10 @@ export async function GET() {
       generationsUsed: user.generationsUsed,
       totalGenerations,
       generationsReset: user.generationsReset,
+      // Billing page: when the paid period ends, and whether there is a
+      // Stripe customer to manage in the portal at all.
+      stripeCurrentPeriodEnd: user.stripeCurrentPeriodEnd,
+      hasStripeCustomer: Boolean(user.stripeCustomerId),
     })
   } catch (error) {
     // A database that is configured but unreachable (bad URL, Prisma

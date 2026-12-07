@@ -12,6 +12,9 @@ interface MeResponse {
   plan: PlanType
   generationsUsed: number
   totalGenerations: number
+  generationsReset: string | null
+  stripeCurrentPeriodEnd: string | null
+  hasStripeCustomer: boolean
 }
 
 function safePlan(plan: unknown): PlanType {
@@ -109,6 +112,23 @@ export function BillingClient({
               <p className="text-sm text-muted-foreground">
                 {me.totalGenerations} generation{me.totalGenerations === 1 ? "" : "s"} in total.
               </p>
+              {me.stripeCurrentPeriodEnd && (
+                <p className="text-sm text-muted-foreground">
+                  Current billing period ends{" "}
+                  {new Date(me.stripeCurrentPeriodEnd).toLocaleDateString("en-US", {
+                    month: "long",
+                    day: "numeric",
+                    year: "numeric",
+                  })}
+                  .
+                </p>
+              )}
+              {plan !== "FREE" && !me.hasStripeCustomer && (
+                <p className="text-sm text-muted-foreground">
+                  No Stripe customer is linked to this account yet, so there&apos;s no
+                  subscription to manage — complete a checkout first.
+                </p>
+              )}
             </div>
           )}
 
@@ -137,7 +157,7 @@ export function BillingClient({
                 {`Upgrade to ${PLAN_CONFIG[upgradeTarget].name}`}
               </CheckoutButton>
             )}
-            {plan !== "FREE" && (
+            {plan !== "FREE" && me?.hasStripeCustomer && (
               <ManageSubscriptionButton wrapperClassName="sm:w-auto">
                 Manage Subscription
               </ManageSubscriptionButton>

@@ -1,57 +1,32 @@
-"use client"
-
-import { useEffect, useState } from "react"
-import { useUser } from "@clerk/nextjs"
+import { auth, currentUser } from "@clerk/nextjs/server"
+import Link from "next/link"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
-import Link from "next/link"
-import { Sparkles, Image, TrendingUp, DollarSign } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
+import { Sparkles, Image as ImageIcon, TrendingUp, DollarSign } from "lucide-react"
 import { PLAN_LABELS, PLAN_COLORS } from "@/lib/utils"
-import { PLAN_CONFIG, type PlanType } from "@/lib/stripe"
-import { CheckoutButton, ManageSubscriptionButton } from "@/components/billing/checkout-button"
+import { PLANS, formatAllowance } from "@/lib/plans"
+import { getUsage } from "@/lib/credits"
+import { prisma } from "@/lib/db"
+import { getApiKey } from "@/lib/apiKeys"
+import {
+  CheckoutButton,
+  ManageSubscriptionButton,
+} from "@/components/billing/checkout-button"
 
-interface MeResponse {
-  plan: PlanType
-  generationsUsed: number
-  totalGenerations: number
-}
+export const dynamic = "force-dynamic"
 
-function safePlan(plan: unknown): PlanType {
-  return plan && typeof plan === "string" && plan in PLAN_CONFIG
-    ? (plan as PlanType)
-    : "FREE"
-}
-
-export default function DashboardPage() {
-  const { user, isLoaded } = useUser()
-  const [me, setMe] = useState<MeResponse | null>(null)
-  const [meError, setMeError] = useState(false)
-
-  useEffect(() => {
-    if (!isLoaded || !user) return
-    let cancelled = false
-    fetch("/api/me")
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`))))
-      .then((data: MeResponse) => {
-        if (!cancelled) setMe(data)
-      })
-      .catch(() => {
-        if (!cancelled) setMeError(true)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [isLoaded, user])
-
-  if (!isLoaded) {
-    return (
-      <div className="flex min-h-[50vh] items-center justify-center">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-      </div>
-    )
-  }
-
-  if (!user) {
+/**
+ * Dashboard home — real data only.
+ * Plan + usage come from the Prisma User row (created on first sight from
+ * Clerk); recent generations come from the Generation table, newest first.
+ * When no database is configured the page still renders with Free-plan
+ * defaults and an honest note — it never shows invented numbers.
+ */
+export default async function DashboardPage() {
+  const { userId } = await auth()
+  const clerkUser = await currentUser()
+  if (!userId || !clerkUser) {
     return (
       <div className="flex min-h-[50vh] items-center justify-center">
         <p className="text-muted-foreground">Please sign in to access the dashboard.</p>
@@ -59,60 +34,99 @@ export default function DashboardPage() {
     )
   }
 
-  // Safe FREE fallback while /api/me loads or if it fails — the page
-  // must never crash on a missing/unknown plan.
-  const plan = safePlan(me?.plan)
-  const planConfig = PLAN_CONFIG[plan] ?? PLAN_CONFIG.FREE
-  const generationsUsed = me?.generationsUsed ?? 0
-  const totalGenerations = me?.totalGenerations ?? 0
-  const monthlyGenerations = planConfig.monthlyGenerations
-  const remainingGenerations =
-    monthlyGenerations === -1 ? "Unlimited" : Math.max(0, monthlyGenerations - generationsUsed)
-  const usedPercent =
-    monthlyGenerations === -1
-      ? 0
-      : Math.min(100, Math.round((generationsUsed / monthlyGenerations) * 100))
+  const dbConfigured = Boolean(process.env.DATABASE_URL)
+  let usage = getUsage({ plan: "FREE", generationsUsed: 0 })
+  let totalGenerations = 0
+  let recent: {
+    id: string
+    prompt: string
+    status: string
+    outputImageUrls: string[]
+    creditsUsed: number
+    createdAt: Date
+  }[] = []
+  let dbError = false
+
+  if (dbConfigured) {
+    try {
+      let user = await prisma.user.findUnique({ where: { clerkId: userId } })
+      if (!user) {
+        const email =
+          clerkUser.primaryEmailAddress?.emailAddress ??
+          clerkUser.emailAddresses?.[0]?.emailAddress
+        if (email) {
+          user = await prisma.user.create({
+            data: {
+              clerkId: userId,
+              email,
+              name: clerkUser.fullName ?? clerkUser.firstName ?? null,
+              imageUrl: clerkUser.imageUrl ?? null,
+            },
+          })
+        }
+      }
+      if (user) {
+        usage = getUsage(user)
+        totalGenerations = await prisma.generation.count({ where: { userId: user.id } })
+        recent = await prisma.generation.findMany({
+          where: { userId: user.id },
+          orderBy: { createdAt: "desc" },
+          take: 5,
+          select: {
+            id: true,
+            prompt: true,
+            status: true,
+            outputImageUrls: true,
+            creditsUsed: true,
+            createdAt: true,
+          },
+        })
+      }
+    } catch (error) {
+      console.error("Dashboard load error:", error)
+      dbError = true
+    }
+  }
+
+  const plan = usage.plan
+  const planInfo = PLANS[plan]
+  const stripeConfigured = Boolean(await getApiKey("STRIPE_SECRET_KEY").catch(() => null))
+  const firstName = clerkUser.firstName || "there"
 
   const stats = [
-    {
-      name: "Total Generations",
-      value: String(totalGenerations),
-      icon: Image,
-      color: "text-blue-500",
-      bg: "bg-blue-500/10",
-    },
-    {
-      name: "This Month",
-      value: String(generationsUsed),
-      icon: Sparkles,
-      color: "text-purple-500",
-      bg: "bg-purple-500/10",
-    },
+    { name: "Total Generations", value: String(totalGenerations), icon: ImageIcon, color: "text-blue-500", bg: "bg-blue-500/10" },
+    { name: "This Month", value: String(usage.used), icon: Sparkles, color: "text-purple-500", bg: "bg-purple-500/10" },
     {
       name: "Remaining",
-      value: String(remainingGenerations),
+      value: usage.allowance === -1 ? "Unlimited" : String(usage.remaining),
       icon: TrendingUp,
       color: "text-green-500",
       bg: "bg-green-500/10",
     },
-    {
-      name: "Plan",
-      value: PLAN_LABELS[plan] ?? plan,
-      icon: DollarSign,
-      color: "text-amber-500",
-      bg: "bg-amber-500/10",
-    },
+    { name: "Plan", value: PLAN_LABELS[plan] ?? plan, icon: DollarSign, color: "text-amber-500", bg: "bg-amber-500/10" },
   ]
 
   return (
     <div className="space-y-8">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold">Welcome back, {user.firstName || "there"}!</h1>
+          <h1 className="text-3xl font-bold">Welcome back, {firstName}!</h1>
           <p className="text-muted-foreground mt-1">Here&apos;s what&apos;s happening with your generations.</p>
-          {meError && (
+          {!dbConfigured && (
+            <p className="text-sm text-destructive mt-1">
+              No database is connected, so usage and history aren&apos;t saved yet — showing the
+              Free plan defaults.
+            </p>
+          )}
+          {dbError && (
             <p className="text-sm text-destructive mt-1">
               Couldn&apos;t load your plan and usage — showing the Free plan defaults.
+            </p>
+          )}
+          {!usage.hasCredits && (
+            <p className="text-sm text-amber-600 mt-1">
+              You&apos;ve used all {usage.allowance} Free generations this month. Upgrade to keep
+              generating.
             </p>
           )}
         </div>
@@ -140,21 +154,66 @@ export default function DashboardPage() {
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-7">
         <Card className="col-span-4">
-          <CardHeader>
+          <CardHeader className="flex flex-row items-center justify-between">
             <CardTitle>Recent Generations</CardTitle>
+            <Button variant="ghost" size="sm" asChild>
+              <Link href="/dashboard/generations">View all</Link>
+            </Button>
           </CardHeader>
           <CardContent>
-            <div className="text-center py-8">
-              <Sparkles className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
-              <p className="text-muted-foreground">No generations yet. Create your first product photos!</p>
-              <p className="text-sm text-muted-foreground mt-1">
-                Generations run in your browser and aren&apos;t saved here yet — saving history
-                needs a connected database.
-              </p>
-              <Button asChild className="mt-4">
-                <Link href="/dashboard/generate">Generate Now</Link>
-              </Button>
-            </div>
+            {recent.length === 0 ? (
+              <div className="text-center py-8">
+                <Sparkles className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
+                <p className="text-muted-foreground">No generations yet. Create your first product photos!</p>
+                <Button asChild className="mt-4">
+                  <Link href="/dashboard/generate">Generate Now</Link>
+                </Button>
+              </div>
+            ) : (
+              <ul className="space-y-3">
+                {recent.map((g) => (
+                  <li key={g.id} className="flex items-center gap-3">
+                    {g.outputImageUrls[0] ? (
+                      // Plain <img>: outputs live on external hosts
+                      // (Pollinations / Replicate / UploadThing) with no
+                      // remotePatterns configured in next.config.
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={g.outputImageUrls[0]}
+                        alt=""
+                        className="h-12 w-12 rounded-md object-cover"
+                      />
+                    ) : (
+                      <span className="flex h-12 w-12 items-center justify-center rounded-md bg-muted">
+                        <ImageIcon className="h-5 w-5 text-muted-foreground" />
+                      </span>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium">{g.prompt}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {new Date(g.createdAt).toLocaleDateString("en-US", {
+                          month: "short",
+                          day: "numeric",
+                          year: "numeric",
+                        })}{" "}
+                        · {g.creditsUsed} credit{g.creditsUsed === 1 ? "" : "s"}
+                      </p>
+                    </div>
+                    <Badge
+                      variant={
+                        g.status === "COMPLETED"
+                          ? "success"
+                          : g.status === "FAILED"
+                            ? "destructive"
+                            : "secondary"
+                      }
+                    >
+                      {g.status}
+                    </Badge>
+                  </li>
+                ))}
+              </ul>
+            )}
           </CardContent>
         </Card>
 
@@ -167,14 +226,10 @@ export default function DashboardPage() {
               <div className="flex items-center justify-between">
                 <div>
                   <p className="font-semibold">{PLAN_LABELS[plan] ?? plan}</p>
-                  <p className="text-sm text-muted-foreground">
-                    {monthlyGenerations === -1
-                      ? "Unlimited generations"
-                      : `${monthlyGenerations} generations/month`}
-                  </p>
+                  <p className="text-sm text-muted-foreground">{formatAllowance(plan)} generations</p>
                 </div>
                 <span className="text-2xl font-bold">
-                  {"priceMonthly" in planConfig ? `$${planConfig.priceMonthly}/mo` : "Free"}
+                  {planInfo.priceMonthly > 0 ? `$${planInfo.priceMonthly}/mo` : "Free"}
                 </span>
               </div>
             </div>
@@ -183,30 +238,50 @@ export default function DashboardPage() {
               <div className="flex items-center justify-between text-sm">
                 <span className="text-muted-foreground">Generations used this month</span>
                 <span className="font-medium">
-                  {generationsUsed} / {monthlyGenerations === -1 ? "∞" : monthlyGenerations}
+                  {usage.used} / {usage.allowance === -1 ? "∞" : usage.allowance}
                 </span>
               </div>
               <div className="h-2 bg-muted rounded-full overflow-hidden">
-                <div className="h-full bg-primary rounded-full" style={{ width: `${usedPercent}%` }} />
+                <div className="h-full bg-primary rounded-full" style={{ width: `${usage.usedPercent}%` }} />
               </div>
+              {usage.resetDate && (
+                <p className="text-xs text-muted-foreground">
+                  Usage resets{" "}
+                  {new Date(usage.resetDate).toLocaleDateString("en-US", {
+                    month: "long",
+                    day: "numeric",
+                    year: "numeric",
+                  })}
+                </p>
+              )}
             </div>
+
+            {!stripeConfigured && plan !== "ENTERPRISE" && (
+              <p className="text-sm text-muted-foreground">
+                Paid checkout isn&apos;t set up yet — Stripe isn&apos;t configured on this deployment.
+                Upgrades will be available once a Stripe key is added in the admin panel.
+              </p>
+            )}
 
             {plan === "FREE" && (
               <CheckoutButton plan="PRO" className="w-full">
                 Upgrade to Pro
               </CheckoutButton>
             )}
-
             {plan === "PRO" && (
               <CheckoutButton plan="BUSINESS" variant="outline" className="w-full">
                 Upgrade to Business
               </CheckoutButton>
             )}
-
             {plan !== "ENTERPRISE" && plan !== "FREE" && (
               <ManageSubscriptionButton className="w-full">
                 Manage Subscription
               </ManageSubscriptionButton>
+            )}
+            {plan === "ENTERPRISE" && (
+              <p className="text-sm text-muted-foreground">
+                Enterprise — unlimited generations. Contact support to change your plan.
+              </p>
             )}
           </CardContent>
         </Card>
