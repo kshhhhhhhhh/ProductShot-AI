@@ -7,9 +7,11 @@ import { ArrowRight } from "lucide-react"
 
 // Illustrative examples: stock photos showing the look each style aims
 // for, with the prompt you would use to generate it. These photos are
-// NOT AI-generated — the free engine generates from your text prompt,
-// about one image every 45 seconds, at around 768px with a small
-// watermark. Nothing here is labelled as an AI result.
+// NOT AI-generated. In the app you can upload your product photo and
+// SDXL ControlNet re-shoots it in the style (needs your Replicate and
+// UploadThing keys); the free Pollinations engine generates from your
+// text prompt instead — about one image every 45 seconds, at around
+// 768px with a small watermark. Nothing here is labelled as an AI result.
 const demoCategories = [
   {
     id: "studio",
@@ -47,8 +49,10 @@ export function Demo() {
           </h2>
           <p className="mt-4 text-lg text-muted-foreground">
             Each style below is a prompt you can try, shown with an illustrative
-            stock photo of the look it aims for. The free engine generates from
-            your words — about 45 seconds per image, with a small watermark.
+            stock photo of the look it aims for. Upload your product photo and
+            SDXL ControlNet re-shoots it in the style — or try the free engine,
+            which generates from your words, about 45 seconds per image, with a
+            small watermark.
           </p>
         </div>
 

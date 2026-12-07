@@ -6,23 +6,23 @@ import { Zap, Image, Palette, Layers, Globe, Cpu, Download, Key } from "lucide-r
 const features = [
   {
     icon: Image,
-    title: "Background Generation",
-    description: "Describe your product and the scene in words — studio, lifestyle, outdoor, seasonal, or custom — and the free engine generates the image.",
+    title: "Photo-Based Generation",
+    description: "Upload your product photo — SDXL ControlNet re-shoots it in the scene you describe: studio, lifestyle, outdoor, seasonal, or custom. Needs your Replicate and UploadThing keys (Admin → API Keys).",
   },
   {
     icon: Palette,
     title: "Brand Consistency",
-    description: "Coming soon: save brand colors, logos, and style presets to apply consistently across your entire product catalog.",
+    description: "Save brand colors, logos, and style presets in your dashboard and apply them consistently across your entire product catalog.",
   },
   {
     icon: Layers,
-    title: "Batch Processing",
-    description: "Generate up to 20 images in one run. The free engine makes about one image every 45 seconds, so a batch takes a few minutes.",
+    title: "Variations",
+    description: "Up to 4 images per run — generate more variations any time, up to 50 per product, in fresh batches of 4 with new seeds.",
   },
   {
     icon: Cpu,
-    title: "Ready-to-Use Images",
-    description: "Images come out at around 768px on the free engine — good for listings and social — with a small watermark in the corner.",
+    title: "4K Export",
+    description: "Upscale generated images to 4K (4096px) with Real-ESRGAN — output dimensions are measured, so 4K means 4K. Free-engine images come out around 768px with a small watermark.",
   },
   {
     icon: Globe,
@@ -36,13 +36,13 @@ const features = [
   },
   {
     icon: Key,
-    title: "Text-to-Image, Free",
-    description: "Generation starts from your written prompt — your uploaded photo isn't used as an input yet. Photo-based generation is planned for a future engine.",
+    title: "FLUX Schnell — Fast, No Watermark",
+    description: "The fast FLUX Schnell engine generates from your prompt with no watermark. Needs your Replicate key (Admin → API Keys) — Pollinations stays the free fallback.",
   },
   {
     icon: Zap,
-    title: "About a Minute Per Image",
-    description: "The free engine makes roughly one image every 45 seconds, so a set of 4 takes a few minutes. Faster engines are planned.",
+    title: "Free Fallback, No Setup",
+    description: "No keys? The free Pollinations engine generates from your text prompt — about one image every 45 seconds, around 768px, with a small watermark. Your uploaded photo isn't used on this path.",
   },
 ]
 

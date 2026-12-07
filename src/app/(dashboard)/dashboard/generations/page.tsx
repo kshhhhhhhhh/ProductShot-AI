@@ -209,7 +209,7 @@ export default async function GenerationsPage() {
                     ))}
                     {g.status === "FAILED" && (
                       <Button variant="outline" size="sm" asChild>
-                        <Link href="/dashboard/generate">
+                        <Link href={`/dashboard/generate?prompt=${encodeURIComponent(g.prompt)}`}>
                           <RotateCcw className="mr-1 h-3 w-3" />
                           Retry
                         </Link>
@@ -226,8 +226,7 @@ export default async function GenerationsPage() {
                   </div>
                   {g.status === "FAILED" && (
                     <p className="text-xs text-muted-foreground">
-                      Retry opens the Generate page — copy the prompt above and paste it there.
-                      The Generate page doesn&apos;t accept a prefilled prompt from a link yet.
+                      Retry opens the Generate page with this prompt already filled in.
                     </p>
                   )}
                 </CardContent>

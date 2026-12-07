@@ -43,9 +43,14 @@ export const SUPPORTED_API_KEYS: ApiKeyDef[] = [
     hint: "Verifies Stripe webhook events. From Stripe → Developers → Webhooks → your endpoint.",
   },
   {
+    env: "UPLOADTHING_TOKEN",
+    label: "UploadThing token (v7)",
+    hint: "The v7 token the upload route needs — paste it from the UploadThing dashboard (API Keys → token, a base64 value). The old v6 secret below is not accepted by UploadThing v7.",
+  },
+  {
     env: "UPLOADTHING_SECRET",
     label: "UploadThing secret",
-    hint: "Enables image uploads for the photo-using generation path. From the UploadThing dashboard.",
+    hint: "Legacy v6 secret — kept as a fallback only. UploadThing v7 needs the token above; a secret stored here will be rejected as an invalid token.",
   },
   {
     env: "INNGEST_EVENT_KEY",

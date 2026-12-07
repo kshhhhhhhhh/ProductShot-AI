@@ -79,6 +79,29 @@ export default function GeneratePage() {
       cancelled = true
     }
   }, [])
+  // Prefill from a link: the history page's Retry links here with
+  // ?prompt= (and optionally ?style=). Read window.location on mount
+  // instead of useSearchParams so no Suspense boundary is needed.
+  // Only fills fields that are still at their defaults, so a link
+  // never clobbers anything the user has already typed.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const promptParam = params.get("prompt")
+    const styleParam = params.get("style")
+    if (!promptParam && !styleParam) return
+    setSettings((prev) => {
+      const next = { ...prev }
+      if (promptParam && !prev.prompt) next.prompt = promptParam
+      if (styleParam && BACKGROUND_STYLES.some((s) => s.id === styleParam)) {
+        next.backgroundStyle = styleParam
+      }
+      return next
+    })
+    if (promptParam) {
+      toast({ title: "Prompt prefilled", description: "The prompt from your earlier generation is loaded — edit it and generate again." })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   // Negative prompt / guidance scale / inference steps only apply on
   // the SDXL photo path and the Perchance bridge. Pollinations and
   // FLUX Schnell ignore them, so the controls are disabled while
