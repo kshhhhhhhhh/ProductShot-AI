@@ -40,7 +40,7 @@ export default async function SignUpPage({
                 card: "shadow-lg",
               },
               variables: {
-                colorPrimary: "#3b82f6",
+                colorPrimary: "#C75B26",
               },
             }}
           />

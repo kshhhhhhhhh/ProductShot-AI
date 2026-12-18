@@ -148,7 +148,7 @@ export async function testApiKey(env: string): Promise<TestKeyResult> {
   if (!isSupportedKey(env)) {
     return { ok: false, checked: false, message: "Unknown key." };
   }
-  if (env !== "REPLICATE_API_TOKEN" && env !== "STRIPE_SECRET_KEY") {
+  if (env !== "REPLICATE_API_TOKEN" && env !== "STRIPE_SECRET_KEY" && env !== "GEMINI_API_KEY") {
     return {
       ok: false,
       checked: false,
@@ -196,6 +196,45 @@ export async function testApiKey(env: string): Promise<TestKeyResult> {
         ok: false,
         checked: true,
         message: "Could not reach Replicate — check your connection and try again.",
+      };
+    }
+  }
+
+  if (env === "GEMINI_API_KEY") {
+    try {
+      const response = await fetch(
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-nano-banana-3",
+        {
+          headers: { "x-goog-api-key": value },
+          signal: AbortSignal.timeout(15000),
+        }
+      );
+      if (response.ok) {
+        return {
+          ok: true,
+          checked: true,
+          message:
+            "Gemini accepted the key and the Nano Banana 3 model is available. Image generation also needs billing enabled on the project.",
+        };
+      }
+      if (response.status === 400 || response.status === 401 || response.status === 403) {
+        return {
+          ok: false,
+          checked: true,
+          message:
+            "Gemini rejected the key — it is invalid, or billing/API access is not enabled on its project.",
+        };
+      }
+      return {
+        ok: false,
+        checked: true,
+        message: `Gemini returned HTTP ${response.status} — try again in a moment.`,
+      };
+    } catch {
+      return {
+        ok: false,
+        checked: true,
+        message: "Could not reach Gemini — check your connection and try again.",
       };
     }
   }

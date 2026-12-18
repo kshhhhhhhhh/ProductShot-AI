@@ -183,7 +183,7 @@ export default function BrandKitsPage() {
                 id="kit-colors"
                 value={colorsText}
                 onChange={(e) => setColorsText(e.target.value)}
-                placeholder="#111827, #F59E0B, #FFFFFF"
+                placeholder="#1C1712, #C75B26, #FFFFFF"
                 required
               />
             </div>

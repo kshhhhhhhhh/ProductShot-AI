@@ -94,8 +94,8 @@ export default async function DashboardPage() {
   const firstName = clerkUser.firstName || "there"
 
   const stats = [
-    { name: "Total Generations", value: String(totalGenerations), icon: ImageIcon, color: "text-blue-500", bg: "bg-blue-500/10" },
-    { name: "This Month", value: String(usage.used), icon: Sparkles, color: "text-purple-500", bg: "bg-purple-500/10" },
+    { name: "Total Generations", value: String(totalGenerations), icon: ImageIcon, color: "text-primary", bg: "bg-primary/10" },
+    { name: "This Month", value: String(usage.used), icon: Sparkles, color: "text-orange-600", bg: "bg-orange-600/10" },
     {
       name: "Remaining",
       value: usage.allowance === -1 ? "Unlimited" : String(usage.remaining),

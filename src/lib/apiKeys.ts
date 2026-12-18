@@ -22,6 +22,11 @@ export interface ApiKeyDef {
 /** Keys the admin panel manages. Keep in sync with the env vars the code reads. */
 export const SUPPORTED_API_KEYS: ApiKeyDef[] = [
   {
+    env: "GEMINI_API_KEY",
+    label: "Google Gemini API key",
+    hint: "Enables the Gemini Nano Banana 3 engine — re-shoots your uploaded product photo in a new scene (about $0.05/image at 2K). Create one at aistudio.google.com → API keys; billing must be enabled on the project (no free API tier for image generation).",
+  },
+  {
     env: "REPLICATE_API_TOKEN",
     label: "Replicate API token",
     hint: "Enables the fast FLUX Schnell image engine. Create one at replicate.com → API tokens (billing must be enabled).",

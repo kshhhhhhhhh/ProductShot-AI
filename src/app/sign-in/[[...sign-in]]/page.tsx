@@ -17,7 +17,7 @@ export default function SignInPage() {
             formFieldError: "text-sm text-destructive",
           },
           variables: {
-            colorPrimary: "#3b82f6",
+            colorPrimary: "#C75B26",
           },
         }}
       />

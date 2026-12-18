@@ -52,29 +52,33 @@ export default function GeneratePage() {
   // → API Keys or REPLICATE_API_TOKEN); without one the route answers
   // 503 and the page falls back to Pollinations. SDXL ControlNet is the
   // photo-using path: the uploaded product photo IS the input.
-  const [engine, setEngine] = useState<"pollinations" | "perchance" | "flux-schnell" | "sdxl">("pollinations")
+  const [engine, setEngine] = useState<"pollinations" | "perchance" | "flux-schnell" | "sdxl" | "gemini">("pollinations")
   // Whether the server has a Replicate key (GET /api/generate-flux).
   // The default engine is decided server-side, not guessed client-side:
   // FLUX Schnell when a key is set, Pollinations otherwise. The page
   // starts on Pollinations and only switches once the server confirms
   // a key, so a keyless deployment never pre-selects the fast engine.
   const [fluxAvailable, setFluxAvailable] = useState<boolean | null>(null)
+  const [geminiAvailable, setGeminiAvailable] = useState<boolean | null>(null)
   const engineChosenRef = useRef(false)
   useEffect(() => {
     let cancelled = false
-    fetch("/api/generate-flux")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (cancelled || !data) return
-        const available = data?.configured === true
-        setFluxAvailable(available)
-        if (available && !engineChosenRef.current) {
-          setEngine("flux-schnell")
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setFluxAvailable(false)
-      })
+    // Default engine priority: Gemini (uses the photo, best quality)
+    // when its key is set, else FLUX Schnell, else Pollinations.
+    Promise.all([
+      fetch("/api/generate-gemini").then((r) => (r.ok ? r.json() : null)).catch(() => null),
+      fetch("/api/generate-flux").then((r) => (r.ok ? r.json() : null)).catch(() => null),
+    ]).then(([geminiData, fluxData]) => {
+      if (cancelled) return
+      const gemini = geminiData?.configured === true
+      const flux = fluxData?.configured === true
+      setGeminiAvailable(gemini)
+      setFluxAvailable(flux)
+      if (!engineChosenRef.current) {
+        if (gemini) setEngine("gemini")
+        else if (flux) setEngine("flux-schnell")
+      }
+    })
     return () => {
       cancelled = true
     }
@@ -446,6 +450,87 @@ export default function GeneratePage() {
     }
   }
 
+  const handleGeminiGenerate = async () => {
+    // Gemini Nano Banana 3 — photo-using engine: the uploaded product
+    // photo is sent as a reference and re-shot in the scene from the
+    // prompt. Works from text alone too, but the photo is the point.
+    const style = BACKGROUND_STYLES.find((s) => s.id === settings.backgroundStyle) ?? BACKGROUND_STYLES[0]
+    const prompt = settings.prompt.trim() || style.prompt
+    const count = Math.min(4, settings.numImages)
+
+    setIsGenerating(true)
+    setProgress(0)
+    setResults([])
+    setCurrentResultIndex(0)
+    setGenerationStatus(
+      image
+        ? `Re-shooting your photo with Gemini Nano Banana (${count} image${count === 1 ? "" : "s"})…`
+        : `Generating ${count} image${count === 1 ? "" : "s"} with Gemini Nano Banana…`
+    )
+    setGenerationError(null)
+    pollCancelledRef.current = false
+
+    try {
+      let imageDataUrl: string | undefined
+      if (image) {
+        imageDataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader()
+          reader.onload = () => resolve(reader.result as string)
+          reader.onerror = () => reject(new Error("Could not read the uploaded photo."))
+          reader.readAsDataURL(image)
+        })
+      }
+      const response = await fetch("/api/generate-gemini", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          prompt,
+          numImages: count,
+          aspectRatio: settings.aspectRatio,
+          imageDataUrl,
+        }),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        const message =
+          typeof data?.error === "string" && data.error
+            ? data.error
+            : `Gemini request failed (HTTP ${response.status}).`
+        throw new Error(message)
+      }
+      const urls = Array.isArray(data?.urls) ? data.urls.filter((u: unknown) => typeof u === "string") : []
+      if (pollCancelledRef.current) return
+      if (urls.length > 0) {
+        setResults(urls)
+        setCurrentResultIndex(0)
+        setProgress(100)
+        setGenerationStatus(null)
+        setGenerationError(null)
+        requestAnimationFrame(() => resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }))
+        toast({
+          title: "Success!",
+          description: `Your images are ready (${urls.length} image${urls.length === 1 ? "" : "s"}) — Gemini Nano Banana, no visible watermark.${typeof data?.creditsUsed === "number" ? ` ${data.creditsUsed} credit${data.creditsUsed === 1 ? "" : "s"} used.` : ""}`,
+        })
+      } else {
+        setGenerationError("Gemini finished but returned no images. Please try again.")
+      }
+    } catch (error) {
+      if (pollCancelledRef.current) return
+      const message = error instanceof Error ? error.message : "Something went wrong"
+      setGenerationError(message)
+      toast({
+        title: "Generation failed",
+        description: message,
+        variant: "destructive",
+      })
+    } finally {
+      if (!pollCancelledRef.current) {
+        setIsGenerating(false)
+        setGenerationStatus(null)
+      }
+    }
+  }
+
   const handleSdxlGenerate = async () => {
     // SDXL ControlNet is the photo-using path: the uploaded product
     // photo IS the input (img2img), re-shot in the scene from the
@@ -615,9 +700,9 @@ export default function GeneratePage() {
     // fetch them — so the button is disabled for those.
     const currentUrl = results[currentResultIndex]
     if (!currentUrl || isUpscaling) return
-    if (currentUrl.startsWith("blob:")) {
+    if (currentUrl.startsWith("blob:") || currentUrl.startsWith("data:")) {
       setGenerationError(
-        "This image lives only in your browser (Pollinations free tier) — download it first. Replicate cannot fetch browser-only images."
+        "This image lives only in your browser — download it first. Replicate cannot fetch browser-only images."
       )
       return
     }
@@ -692,6 +777,10 @@ export default function GeneratePage() {
       await handleSdxlGenerate()
       return
     }
+    if (engine === "gemini") {
+      await handleGeminiGenerate()
+      return
+    }
     await handlePollinationsGenerate()
   }
 
@@ -758,6 +847,10 @@ export default function GeneratePage() {
               <>
                 {settings.numImages} {settings.numImages === 1 ? "image" : "images"} · no credits used (Perchance bridge)
               </>
+            ) : engine === "gemini" ? (
+              <>
+                {Math.min(4, settings.numImages)} {Math.min(4, settings.numImages) === 1 ? "image" : "images"} · Gemini Nano Banana · uses your photo
+              </>
             ) : engine === "sdxl" ? (
               <>
                 {Math.min(4, settings.numImages)} {Math.min(4, settings.numImages) === 1 ? "image" : "images"} · SDXL ControlNet · uses your photo
@@ -782,6 +875,17 @@ export default function GeneratePage() {
             Images are generated from your text prompt. Your uploaded photo is not used as the
             image input yet, so describe your product in the prompt below. The bridge only
             generates while its browser tabs are open.
+          </p>
+        </div>
+      ) : engine === "gemini" ? (
+        <div className="rounded-lg border border-primary/30 bg-primary/5 px-4 py-3 text-sm">
+          <p className="font-medium">Gemini Nano Banana — uses your photo · needs Gemini key.</p>
+          <p className="text-muted-foreground mt-1">
+            Upload your product photo and Gemini re-shoots the exact product in the scene
+            from your prompt — studio quality at 2K, no visible watermark, about $0.05 per
+            image. Up to 4 images per run, 1 credit each. If no Gemini key is set,
+            generation will tell you to add one in Admin → API Keys instead of failing
+            silently.
           </p>
         </div>
       ) : engine === "sdxl" ? (
@@ -885,7 +989,7 @@ export default function GeneratePage() {
           <Card>
             <CardHeader>
               <CardTitle>
-                {engine === "sdxl" ? "Product Photo (required for SDXL)" : "Product Photo (optional reference)"}
+                {engine === "sdxl" ? "Product Photo (required for SDXL)" : engine === "gemini" ? "Product Photo (Gemini re-shoots this)" : "Product Photo (optional reference)"}
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -1014,13 +1118,14 @@ export default function GeneratePage() {
             <CardContent className="space-y-4">
               <div>
                 <Label>Generation Engine</Label>
-                <Select value={engine} onValueChange={(v) => { engineChosenRef.current = true; setEngine(v as "pollinations" | "perchance" | "flux-schnell" | "sdxl") }}>
+                <Select value={engine} onValueChange={(v) => { engineChosenRef.current = true; setEngine(v as "pollinations" | "perchance" | "flux-schnell" | "sdxl" | "gemini") }}>
                   <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="pollinations">Pollinations (free, no setup)</SelectItem>
                     <SelectItem value="flux-schnell">FLUX Schnell (fast, no watermark)</SelectItem>
+                    <SelectItem value="gemini">Gemini Nano Banana (uses your photo, best quality)</SelectItem>
                     <SelectItem value="sdxl">SDXL ControlNet (uses your photo)</SelectItem>
                     <SelectItem value="perchance" disabled={!perchanceEnabled}>
                       Perchance bridge{perchanceEnabled ? "" : " (not configured)"}
@@ -1028,7 +1133,9 @@ export default function GeneratePage() {
                   </SelectContent>
                 </Select>
                 <p className="text-xs text-muted-foreground mt-2">
-                  {engine === "flux-schnell"
+                  {engine === "gemini"
+                    ? "Gemini Nano Banana 3 — re-shoots your uploaded photo in the scene at 2K, no visible watermark. Needs a Gemini key (Admin → API Keys or GEMINI_API_KEY) with billing enabled. About $0.05/image, up to 4 per run."
+                    : engine === "flux-schnell"
                     ? "FLUX Schnell — fast · no watermark · needs Replicate key (Admin → API Keys or REPLICATE_API_TOKEN). About $0.003/image, up to 4 per run."
                     : engine === "sdxl"
                       ? "SDXL ControlNet — re-shoots your uploaded photo in the scene. Needs a photo, a Replicate key and an UploadThing token. Up to 4 images per run, 1 credit each."
@@ -1036,6 +1143,12 @@ export default function GeneratePage() {
                         ? "Perchance bridge — free · needs the bridge tabs open to generate."
                         : "Pollinations — free · slow · watermarked. No key needed; this is the default when no Replicate key is set."}
                 </p>
+                {geminiAvailable === false && (
+                  <p className="text-xs text-muted-foreground mt-1">
+                    No Gemini key is set yet — add one in Admin → API Keys to enable the
+                    Nano Banana engine.
+                  </p>
+                )}
                 {fluxAvailable === false && (
                   <p className="text-xs text-muted-foreground mt-1">
                     No Replicate key is set, so FLUX Schnell and SDXL ControlNet will ask you
@@ -1078,7 +1191,7 @@ export default function GeneratePage() {
                     ))}
                   </SelectContent>
                 </Select>
-                {(engine === "sdxl" || engine === "flux-schnell") && (
+                {(engine === "sdxl" || engine === "flux-schnell" || engine === "gemini") && (
                   <p className="text-xs text-muted-foreground mt-1">
                     This engine makes at most 4 images per run — pick more than 4 and the run is capped at 4.
                     {engine === "sdxl" ? " Use “More variations” below the results for extra sets." : ""}
