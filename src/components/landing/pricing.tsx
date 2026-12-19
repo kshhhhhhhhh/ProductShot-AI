@@ -64,10 +64,12 @@ export function Pricing() {
                 color="#FF5A00"
                 glowColor="#FF7A1A"
                 speed={isPro ? 1.8 : 1.2}
-                chaos={0.35}
+                chaos={0.6}
+                spread={0.22}
+                offset={1}
                 thickness={4}
                 strands={3}
-                arcs={8}
+                arcs={10}
                 flicker={0.6}
                 intensity={1.15}
                 glow={0.7}
