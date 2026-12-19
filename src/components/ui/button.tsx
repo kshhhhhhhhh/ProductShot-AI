@@ -4,7 +4,6 @@ import * as React from "react"
 import { Slot } from "@radix-ui/react-slot"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/lib/utils"
-import MagnetLines from "@/components/magnet-lines"
 
 const buttonVariants = cva(
   "relative inline-flex items-center justify-center whitespace-nowrap rounded-full text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 overflow-hidden",
@@ -37,50 +36,18 @@ export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement>,
     VariantProps<typeof buttonVariants> {
   asChild?: boolean
-  /** Magnet Lines animated background (default on; off for left panel). */
-  magnetLines?: boolean
 }
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, asChild = false, magnetLines = true, children, ...props }, ref) => {
+  ({ className, variant, size, asChild = false, children, ...props }, ref) => {
     const Comp = asChild ? Slot : "button"
-    const showMagnet =
-      magnetLines &&
-      !asChild &&
-      (variant === "outline" || variant === "secondary" || variant === "ghost")
     return (
       <Comp
         className={cn(buttonVariants({ variant, size, className }))}
         ref={ref}
         {...props}
       >
-        {showMagnet ? (
-          <>
-            <span aria-hidden className="pointer-events-none absolute inset-0 opacity-60">
-              <MagnetLines
-                rows={4}
-                columns={10}
-                spacing={14}
-                lineWidth={2.5}
-                lineHeight={12}
-                baseAngle={-18}
-                lineColor="#C75B26"
-                accentColor="#FF6A00"
-                radius={90}
-                fade={0}
-                edgeFade={0}
-                clickPulse
-                intro={false}
-                style={{ width: "100%", height: "100%" }}
-              />
-            </span>
-            <span className="relative z-10 inline-flex items-center justify-center gap-2">
-              {children}
-            </span>
-          </>
-        ) : (
-          children
-        )}
+        {children}
       </Comp>
     )
   }
