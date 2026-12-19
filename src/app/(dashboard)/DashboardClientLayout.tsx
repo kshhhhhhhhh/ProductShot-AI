@@ -22,7 +22,7 @@ export function DashboardClientLayout({
   const { signOut } = useAuth()
 
   return (
-    <div className="relative min-h-screen bg-background">
+    <div className="relative min-h-screen">
       <div aria-hidden className="pointer-events-none fixed -left-24 top-1/4 h-96 w-96 rounded-full bg-primary/25 blur-3xl" />
       <div aria-hidden className="pointer-events-none fixed -left-10 bottom-0 h-72 w-72 rounded-full bg-orange-300/30 blur-3xl" />
       <Sidebar showApiKeys={isOwner} />

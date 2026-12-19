@@ -4,6 +4,7 @@ import "./globals.css"
 import { ClerkProvider } from "@clerk/nextjs"
 import { ThemeProvider } from "next-themes"
 import { Toaster } from "@/components/ui/toaster"
+import { DitherBackground } from "@/components/dither-background"
 
 const archivo = Archivo({ subsets: ["latin"], weight: ["400", "500", "600", "700", "800", "900"], variable: "--font-archivo" })
 
@@ -54,6 +55,7 @@ export default function RootLayout({
 
   const app = (
     <>
+      <DitherBackground />
       {children}
       <Toaster />
     </>

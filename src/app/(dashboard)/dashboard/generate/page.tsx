@@ -1466,7 +1466,7 @@ export default function GeneratePage() {
               <LiquidDrag
                 key={results.join("|").slice(0, 64)}
                 items={results.map((src, index) => ({
-                  title: `Result ${index + 1}`,
+                  title: "",
                   image: src,
                   alt: `Generated result ${index + 1}`,
                   imageScale: 1.45,
