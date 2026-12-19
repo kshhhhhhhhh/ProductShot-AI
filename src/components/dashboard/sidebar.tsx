@@ -5,14 +5,13 @@ import { LogOut } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { useAuth } from "@clerk/nextjs"
 import { DashboardNavLinks } from "./nav-links"
-import GlassSurface from "@/components/glass-surface"
 
 export function Sidebar({ showApiKeys = false }: { showApiKeys?: boolean }) {
   const { signOut } = useAuth()
 
   return (
     <aside className="fixed left-3 top-3 z-40 hidden lg:block">
-      <GlassSurface renderer="svg" mixBlendMode="normal" width={256} height="calc(100vh - 24px)" borderRadius={24} backgroundOpacity={0.04} saturation={2.1} blur={3} displace={9} distortionScale={-320} brightness={88} opacity={0.3} borderWidth={0.14}>
+      <div className="liquid-glass h-[calc(100vh-24px)] w-64 overflow-hidden rounded-3xl">
       <div className="flex h-full flex-col">
         <div className="flex h-16 items-center justify-center">
           <Link href="/dashboard" className="flex items-center gap-2 font-bold text-xl text-primary">
@@ -30,7 +29,7 @@ export function Sidebar({ showApiKeys = false }: { showApiKeys?: boolean }) {
         </nav>
 
         <div className="p-4">
-          <GlassSurface renderer="svg" mixBlendMode="normal" width="100%" height={50} borderRadius={16} backgroundOpacity={0.04} saturation={2.1} blur={3} displace={7} distortionScale={-300} brightness={88} opacity={0.32} borderWidth={0.16} className="transition-transform duration-200 hover:scale-[1.03]">
+          <div className="liquid-glass-slate h-[50px] rounded-2xl transition-transform duration-200 hover:scale-[1.03]">
             <Button
               variant="ghost"
               className="h-full w-full justify-start gap-3 px-4 font-semibold text-foreground/80 hover:bg-transparent hover:text-destructive"
@@ -39,10 +38,10 @@ export function Sidebar({ showApiKeys = false }: { showApiKeys?: boolean }) {
               <LogOut className="h-5 w-5" />
               Sign Out
             </Button>
-          </GlassSurface>
+          </div>
         </div>
       </div>
-      </GlassSurface>
+      </div>
     </aside>
   )
 }

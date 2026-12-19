@@ -8,7 +8,6 @@ import { Header } from "@/components/dashboard/header"
 import { DashboardNavLinks } from "@/components/dashboard/nav-links"
 import { Button } from "@/components/ui/button"
 import { useAuth } from "@clerk/nextjs"
-import GlassSurface from "@/components/glass-surface"
 
 export function DashboardClientLayout({
   children,
@@ -38,7 +37,7 @@ export function DashboardClientLayout({
             onClick={() => setMobileNavOpen(false)}
           />
           <aside className="absolute left-3 top-3 bottom-3">
-            <GlassSurface renderer="svg" mixBlendMode="normal" width={256} height="100%" borderRadius={24} backgroundOpacity={0.04} saturation={2.1} blur={3} displace={9} distortionScale={-320} brightness={88} opacity={0.3} borderWidth={0.14}>
+            <div className="liquid-glass h-full w-64 overflow-hidden rounded-3xl">
             <div className="flex h-full flex-col">
               <div className="flex h-16 items-center justify-between border-b px-4">
                 <Link
@@ -74,7 +73,7 @@ export function DashboardClientLayout({
                 </Button>
               </div>
             </div>
-            </GlassSurface>
+            </div>
           </aside>
         </div>
       )}

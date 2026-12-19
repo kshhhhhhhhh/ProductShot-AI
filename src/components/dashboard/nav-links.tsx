@@ -3,7 +3,6 @@
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { cn } from "@/lib/utils"
-import GlassSurface from "@/components/glass-surface"
 import {
   LayoutDashboard,
   Image,
@@ -60,21 +59,12 @@ export function DashboardNavLinks({
             ? pathname === item.href
             : pathname === item.href || pathname.startsWith(item.href + "/")
         return (
-          <GlassSurface
-            renderer="svg" mixBlendMode="normal"
+          <div
             key={item.name}
-            width="100%"
-            height={50}
-            borderRadius={16}
-            backgroundOpacity={isActive ? 0.28 : 0.04}
-            saturation={1.9}
-            blur={3}
-            displace={7}
-            distortionScale={-300}
-            brightness={isActive ? 92 : 88}
-            opacity={0.32}
-            borderWidth={0.16}
-            className="mb-2.5 transition-transform duration-200 hover:scale-[1.03]"
+            className={cn(
+              "liquid-glass-slate mb-2.5 h-[50px] rounded-2xl transition-transform duration-200 hover:scale-[1.03]",
+              isActive && "liquid-glass-slate-active"
+            )}
           >
             <Link
               href={item.href}
@@ -90,7 +80,7 @@ export function DashboardNavLinks({
               <item.icon className="h-5 w-5 shrink-0" aria-hidden="true" />
               {item.name}
             </Link>
-          </GlassSurface>
+          </div>
         )
       })}
     </>
