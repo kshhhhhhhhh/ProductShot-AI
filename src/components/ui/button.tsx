@@ -44,8 +44,10 @@ export interface ButtonProps
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant, size, asChild = false, magnetLines = true, children, ...props }, ref) => {
     const Comp = asChild ? Slot : "button"
-    const showMagnet = magnetLines && !asChild && variant !== "link"
-    const onDark = variant === "default" || variant === "destructive"
+    const showMagnet =
+      magnetLines &&
+      !asChild &&
+      (variant === "outline" || variant === "secondary" || variant === "ghost")
     return (
       <Comp
         className={cn(buttonVariants({ variant, size, className }))}
@@ -54,7 +56,7 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       >
         {showMagnet ? (
           <>
-            <span aria-hidden className={`pointer-events-none absolute inset-0 ${onDark ? "opacity-80" : "opacity-50"}`}>
+            <span aria-hidden className="pointer-events-none absolute inset-0 opacity-60">
               <MagnetLines
                 rows={4}
                 columns={10}
@@ -62,8 +64,8 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
                 lineWidth={2.5}
                 lineHeight={12}
                 baseAngle={-18}
-                lineColor={onDark ? "#FFF6E8" : "#C75B26"}
-                accentColor={onDark ? "#FFFFFF" : "#E67E45"}
+                lineColor="#C75B26"
+                accentColor="#FF6A00"
                 radius={90}
                 fade={0}
                 edgeFade={0}
