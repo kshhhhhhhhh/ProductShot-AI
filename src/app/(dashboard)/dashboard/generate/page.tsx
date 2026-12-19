@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { MagicBentoGrid } from "@/components/magic-bento-grid"
 import { toast } from "@/hooks/use-toast"
 import { Image, Sparkles, Loader2, X, Download, Copy } from "lucide-react"
 import { BACKGROUND_STYLES } from "@/lib/replicate"
@@ -1164,28 +1165,34 @@ export default function GeneratePage() {
               <CardTitle>Background Style</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                {BACKGROUND_STYLES.map((style) => (
-                  <button
-                    key={style.id}
-                    onClick={() => handleStyleClick(style)}
-                    className={`
-                      relative aspect-square rounded-lg border-2 overflow-hidden transition-all
-                      ${settings.backgroundStyle === style.id
-                        ? "border-primary ring-2 ring-primary ring-offset-2"
-                        : "border-muted-foreground/25 hover:border-primary/50"
-                      }
-                    `}
-                  >
-                    <div className="absolute inset-0 bg-gradient-to-br from-primary/10 to-secondary/10 flex items-center justify-center">
-                      <span className="text-center px-2 text-sm font-medium">{style.name}</span>
-                    </div>
-                    {settings.backgroundStyle === style.id && (
-                      <Sparkles className="absolute top-1 right-1 h-4 w-4 text-primary" />
-                    )}
-                  </button>
-                ))}
-              </div>
+              <MagicBentoGrid
+                columns={4}
+                rowHeight={104}
+                gap={12}
+                enableStars={false}
+                items={BACKGROUND_STYLES.map((style) => ({
+                  content: (
+                    <button
+                      key={style.id}
+                      onClick={() => handleStyleClick(style)}
+                      className={`
+                        relative h-full w-full rounded-lg transition-all
+                        ${settings.backgroundStyle === style.id
+                          ? "ring-2 ring-primary ring-offset-2"
+                          : ""
+                        }
+                      `}
+                    >
+                      <div className="absolute inset-0 flex items-center justify-center">
+                        <span className="text-center px-2 text-sm font-medium">{style.name}</span>
+                      </div>
+                      {settings.backgroundStyle === style.id && (
+                        <Sparkles className="absolute top-1 right-1 h-4 w-4 text-primary" />
+                      )}
+                    </button>
+                  ),
+                }))}
+              />
               <p className="text-sm text-muted-foreground mt-3">
                 Click a style to add its scene to your prompt — switch styles to swap the scene.
               </p>

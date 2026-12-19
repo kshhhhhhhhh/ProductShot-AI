@@ -11,6 +11,7 @@ import {
   isOwner,
 } from "@/lib/admin";
 import { ApiKeyCard } from "./ApiKeyCard";
+import { MagicBentoGrid } from "@/components/magic-bento-grid";
 
 export const dynamic = "force-dynamic";
 
@@ -169,15 +170,20 @@ export default async function ApiKeysSettingsPage() {
         </div>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        {summaries.map((summary) => (
-          <ApiKeyCard
-            key={summary.env}
-            summary={summary}
-            canSave={canSave}
-          />
-        ))}
-      </div>
+      <MagicBentoGrid
+        columns={2}
+        rowHeight={240}
+        enableStars={false}
+        items={summaries.map((summary) => ({
+          content: (
+            <ApiKeyCard
+              key={summary.env}
+              summary={summary}
+              canSave={canSave}
+            />
+          ),
+        }))}
+      />
 
       <p className="text-xs text-muted-foreground">
         Keys are read database-first, env var second. Removing a stored key

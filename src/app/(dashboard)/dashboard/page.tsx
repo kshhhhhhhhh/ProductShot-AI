@@ -2,6 +2,7 @@ import { auth, currentUser } from "@clerk/nextjs/server"
 import Link from "next/link"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
+import { MagicBentoGrid } from "@/components/magic-bento-grid"
 import { Badge } from "@/components/ui/badge"
 import { Sparkles, Image as ImageIcon, TrendingUp, DollarSign } from "lucide-react"
 import { PLAN_LABELS, PLAN_COLORS } from "@/lib/utils"
@@ -138,19 +139,15 @@ export default async function DashboardPage() {
         </Link>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        {stats.map((stat) => (
-          <Card key={stat.name}>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">{stat.name}</CardTitle>
-              <stat.icon className={`h-4 w-4 ${stat.color} ${stat.bg} p-1 rounded-full`} />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{stat.value}</div>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
+      <MagicBentoGrid
+        columns={4}
+        rowHeight={130}
+        items={stats.map((stat) => ({
+          title: stat.name,
+          icon: <stat.icon className={`h-5 w-5 ${stat.color}`} />,
+          content: <div className="text-3xl font-bold">{stat.value}</div>,
+        }))}
+      />
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-7">
         <Card className="col-span-4">

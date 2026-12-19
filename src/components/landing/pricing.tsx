@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Check } from "lucide-react"
 import { PLAN_CONFIG, type PlanType } from "@/lib/stripe"
 import { CheckoutButton } from "@/components/billing/checkout-button"
+import { MagicBentoGrid } from "@/components/magic-bento-grid"
 
 const plans: PlanType[] = ["FREE", "PRO", "BUSINESS"]
 
@@ -44,16 +45,21 @@ export function Pricing() {
             </Button>
           </div>
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-5xl mx-auto">
-          {plans.map((plan) => {
+        <div className="max-w-5xl mx-auto">
+          <MagicBentoGrid
+            columns={3}
+            rowHeight={560}
+            gap={24}
+            items={plans.map((plan) => {
             const config = PLAN_CONFIG[plan]
             const isFree = plan === "FREE"
             const isPro = plan === "PRO"
             const priceMonthly = "priceMonthly" in config ? config.priceMonthly : 0
             const priceAnnual = "priceAnnual" in config ? config.priceAnnual : 0
 
-            return (
-              <Card key={plan} className={`relative ${isPro ? "border-primary shadow-lg" : ""}`}>
+            return {
+              content: (
+              <Card key={plan} className={`relative h-full border-0 bg-transparent shadow-none ${isPro ? "" : ""}`}>
                 {isPro && (
                   <div className="absolute -top-3 left-1/2 -translate-x-1/2">
                     <span className="bg-primary text-primary-foreground text-xs font-medium px-3 py-1 rounded-full">
@@ -140,8 +146,10 @@ export function Pricing() {
                   )}
                 </CardFooter>
               </Card>
-            )
+              ),
+            }
           })}
+          />
         </div>
 
         <div className="mt-16 text-center">
