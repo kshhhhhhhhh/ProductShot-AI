@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { MagicBentoGrid } from "@/components/magic-bento-grid"
+import LiquidDrag from "@/components/liquid-drag"
 import { toast } from "@/hooks/use-toast"
 import { Image, Sparkles, Loader2, X, Download, Copy } from "lucide-react"
 import { BACKGROUND_STYLES } from "@/lib/replicate"
@@ -1461,13 +1462,24 @@ export default function GeneratePage() {
             </div>
           </CardHeader>
           <CardContent>
-            <div className="relative aspect-square max-w-2xl mx-auto rounded-xl overflow-hidden bg-muted">
-              <img
-                src={results[currentResultIndex]}
-                alt={`Result ${currentResultIndex + 1}`}
-                className="w-full h-full object-cover"
+            <div className="relative max-w-3xl mx-auto rounded-xl overflow-hidden bg-muted">
+              <LiquidDrag
+                key={results.join("|").slice(0, 64)}
+                items={results.map((src, index) => ({
+                  title: `Result ${index + 1}`,
+                  image: src,
+                  alt: `Generated result ${index + 1}`,
+                  background: index % 2 === 0 ? "#F6F1EA" : "#141110",
+                  color: index % 2 === 0 ? "#1C1712" : "#F6F1EA",
+                }))}
+                initialIndex={currentResultIndex}
+                onIndexChange={setCurrentResultIndex}
+                showArrows
+                keyboard
+                ariaLabel="Generated results — drag to browse"
+                style={{ height: 520 }}
               />
-              <div className="absolute bottom-4 left-4 right-4 flex justify-between">
+              <div className="absolute bottom-4 left-4 right-4 flex justify-between pointer-events-none [&>button]:pointer-events-auto">
                 <Button variant="default" size="icon" onClick={() => handleDownload(results[currentResultIndex])}>
                   <Download className="h-4 w-4" />
                 </Button>
