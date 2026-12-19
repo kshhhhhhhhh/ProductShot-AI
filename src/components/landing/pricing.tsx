@@ -75,7 +75,7 @@ export function Pricing() {
                 glow={0.7}
                 borderRadius={24}
                 className="h-full"
-                style={{ height: "100%" }}
+                style={{ height: "calc(100% + 40px)", margin: -20 }}
               >
               <Card key={plan} className={`relative h-full rounded-3xl border-2 text-[#241611] shadow-[0_0_28px_-6px_rgba(255,106,0,0.65)] ${isPro ? "border-[#FF6A00] bg-[#FFF3E6]" : "border-[#E85D10]/70 bg-white/85"}`}>
                 {isPro && (
