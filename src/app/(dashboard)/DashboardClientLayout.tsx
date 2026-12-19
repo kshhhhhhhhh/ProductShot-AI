@@ -38,7 +38,7 @@ export function DashboardClientLayout({
             onClick={() => setMobileNavOpen(false)}
           />
           <aside className="absolute left-3 top-3 bottom-3">
-            <GlassSurface width={256} height="100%" borderRadius={24} backgroundOpacity={0.04} saturation={2.1} blur={3} displace={9} distortionScale={-320} brightness={88} opacity={0.3} borderWidth={0.14}>
+            <GlassSurface renderer="svg" width={256} height="100%" borderRadius={24} backgroundOpacity={0.04} saturation={2.1} blur={3} displace={9} distortionScale={-320} brightness={88} opacity={0.3} borderWidth={0.14}>
             <div className="flex h-full flex-col">
               <div className="flex h-16 items-center justify-between border-b px-4">
                 <Link
