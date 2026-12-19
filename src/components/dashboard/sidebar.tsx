@@ -5,12 +5,14 @@ import { LogOut } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { useAuth } from "@clerk/nextjs"
 import { DashboardNavLinks } from "./nav-links"
+import GlassSurface from "@/components/glass-surface"
 
 export function Sidebar({ showApiKeys = false }: { showApiKeys?: boolean }) {
   const { signOut } = useAuth()
 
   return (
-    <aside className="fixed left-0 top-0 z-40 h-screen w-64 border-r bg-card hidden lg:block">
+    <aside className="fixed left-3 top-3 z-40 hidden lg:block">
+      <GlassSurface width={256} height="calc(100vh - 24px)" borderRadius={24} backgroundOpacity={0.55} saturation={1.4} blur={12}>
       <div className="flex h-full flex-col">
         <div className="flex h-16 items-center justify-center border-b">
           <Link href="/dashboard" className="flex items-center gap-2 font-bold text-xl text-primary">
@@ -38,6 +40,7 @@ export function Sidebar({ showApiKeys = false }: { showApiKeys?: boolean }) {
           </Button>
         </div>
       </div>
+      </GlassSurface>
     </aside>
   )
 }
