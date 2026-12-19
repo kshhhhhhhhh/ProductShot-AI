@@ -3,11 +3,27 @@
 import { Button } from "@/components/ui/button"
 import { ArrowRight, Sparkles, Zap, Shield, CheckCircle } from "lucide-react"
 import Link from "next/link"
+import MagnetLines from "@/components/magnet-lines"
 
 export function Hero() {
   return (
     <section className="relative overflow-hidden py-20 lg:py-32">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+      <div aria-hidden className="absolute inset-0 opacity-50">
+        <MagnetLines
+          rows={14}
+          columns={30}
+          spacing={42}
+          lineWidth={3}
+          lineHeight={22}
+          baseAngle={-18}
+          lineColor="#C75B26"
+          accentColor="#E67E45"
+          radius={220}
+          clickPulse
+          style={{ width: "100%", height: "100%" }}
+        />
+      </div>
+      <div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="mx-auto max-w-4xl text-center">
           <div className="mb-6 flex items-center justify-center gap-2 text-sm font-medium text-primary">
             <Sparkles className="h-4 w-4" />
