@@ -73,7 +73,7 @@ export function DashboardNavLinks({
               className={cn(
                 "flex h-full w-full items-center gap-3 px-4 text-sm font-semibold transition-colors",
                 isActive
-                  ? "text-primary"
+                  ? "text-white drop-shadow-sm"
                   : "text-foreground/80 hover:text-primary"
               )}
             >
