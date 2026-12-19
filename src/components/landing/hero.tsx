@@ -16,8 +16,8 @@ export function Hero() {
           lineWidth={3.5}
           lineHeight={24}
           baseAngle={-18}
-          lineColor="#C75B26"
-          accentColor="#E67E45"
+          lineColor="#9C3A0E"
+          accentColor="#FF6A00"
           radius={220}
           clickPulse
           style={{ width: "100%", height: "100%" }}

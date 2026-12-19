@@ -56,15 +56,17 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
           <>
             <span aria-hidden className={`pointer-events-none absolute inset-0 ${onDark ? "opacity-80" : "opacity-50"}`}>
               <MagnetLines
-                rows={3}
+                rows={4}
                 columns={10}
                 spacing={14}
                 lineWidth={2.5}
-                lineHeight={9}
+                lineHeight={12}
                 baseAngle={-18}
                 lineColor={onDark ? "#FFF6E8" : "#C75B26"}
                 accentColor={onDark ? "#FFFFFF" : "#E67E45"}
                 radius={90}
+                fade={0}
+                edgeFade={0}
                 clickPulse
                 intro={false}
                 style={{ width: "100%", height: "100%" }}

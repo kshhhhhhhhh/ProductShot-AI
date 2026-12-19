@@ -67,7 +67,6 @@ export function Pricing() {
                 chaos={isPro ? 0.3 : 0.2}
                 intensity={isPro ? 2.4 : 1.8}
                 thickness={isPro ? 5 : 4}
-                theme="light"
                 borderRadius={24}
                 className="h-full"
                 style={{ height: "100%" }}
