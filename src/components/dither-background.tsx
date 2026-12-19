@@ -18,8 +18,8 @@ export function DitherBackground() {
         waveSpeed={0.03}
         waveFrequency={2.2}
         waveAmplitude={0.22}
-        colorNum={5}
-        pixelSize={2}
+        colorNum={4}
+        pixelSize={3}
         enableMouseInteraction={false}
         style={{ width: "100%", height: "100%", opacity: dark ? 0.55 : 0.6 }}
       />
