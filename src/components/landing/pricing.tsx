@@ -64,22 +64,22 @@ export function Pricing() {
                 color="#FF8A3D"
                 glowColor="#FFA25E"
                 speed={isPro ? 1.8 : 1.2}
-                chaos={0.6}
+                chaos={0.85}
                 spread={0.22}
                 offset={1}
-                thickness={4}
+                thickness={2.5}
                 strands={3}
                 arcs={10}
                 flicker={0.6}
-                intensity={1.5}
-                glow={0.7}
+                intensity={1.9}
+                glow={0.35}
                 borderRadius={24}
                 className="h-full"
                 style={{ height: "calc(100% + 40px)", margin: -20 }}
               >
               <Card key={plan} className={`relative h-full rounded-3xl border-2 text-[#241611] shadow-[0_0_28px_-6px_rgba(255,106,0,0.65)] ${isPro ? "border-[#FF6A00] bg-[#FFF3E6]" : "border-[#E85D10]/70 bg-white/85"}`}>
                 {isPro && (
-                  <div className="absolute -top-3 left-1/2 z-20 -translate-x-1/2">
+                  <div className="absolute top-3 left-1/2 z-20 -translate-x-1/2">
                     <span className="bg-primary text-primary-foreground text-xs font-medium px-3 py-1 rounded-full">
                       Most Popular
                     </span>
