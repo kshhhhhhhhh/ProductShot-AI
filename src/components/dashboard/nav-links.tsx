@@ -65,13 +65,13 @@ export function DashboardNavLinks({
             width="100%"
             height={50}
             borderRadius={16}
-            backgroundOpacity={isActive ? 0.45 : 0.08}
+            backgroundOpacity={isActive ? 0.28 : 0.04}
             saturation={1.9}
-            blur={4}
-            displace={5}
-            distortionScale={-240}
-            brightness={isActive ? 72 : 60}
-            opacity={0.85}
+            blur={3}
+            displace={7}
+            distortionScale={-300}
+            brightness={isActive ? 92 : 88}
+            opacity={0.32}
             borderWidth={0.16}
             className="mb-2.5 transition-transform duration-200 hover:scale-[1.03]"
           >
