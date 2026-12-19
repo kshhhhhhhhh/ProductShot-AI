@@ -21,7 +21,7 @@ export function DitherBackground() {
         colorNum={5}
         pixelSize={2}
         enableMouseInteraction={false}
-        style={{ width: "100%", height: "100%", opacity: dark ? 0.5 : 0.35 }}
+        style={{ width: "100%", height: "100%", opacity: dark ? 0.55 : 0.6 }}
       />
     </div>
   )
