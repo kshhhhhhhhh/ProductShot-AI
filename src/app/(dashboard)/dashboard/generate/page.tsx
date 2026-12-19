@@ -1150,7 +1150,11 @@ export default function GeneratePage() {
               <p className="text-sm text-muted-foreground mt-3">
                 {engine === "sdxl"
                   ? "Required for SDXL — this photo is the input image. SDXL re-shoots it in the scene from your prompt."
-                  : "Optional reference only — this photo is not sent to the generator in this version. Pick SDXL ControlNet above to generate from your photo."}
+                  : engine === "cloudflare"
+                    ? "This photo is the input — Cloudflare FLUX re-shoots your exact product in the scene from your prompt."
+                    : engine === "gemini"
+                      ? "This photo is the input — Gemini re-shoots your exact product in the scene from your prompt."
+                      : "Optional reference only — this engine generates from text, so describe your product in the prompt. Pick Cloudflare FLUX or Gemini above to generate from your photo."}
               </p>
             </CardContent>
           </Card>
