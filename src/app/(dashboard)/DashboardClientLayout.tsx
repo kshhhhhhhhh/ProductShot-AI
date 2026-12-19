@@ -45,6 +45,7 @@ export function DashboardClientLayout({
                   onClick={() => setMobileNavOpen(false)}
                   className="flex items-center gap-2 font-bold text-xl text-primary"
                 >
+                  <img src="/logo.png" alt="ProductShot AI logo" className="h-9 w-9 rounded-lg" />
                   ProductShot AI
                 </Link>
                 <Button
