@@ -45,6 +45,22 @@ function toDate(value: Date | string | null | undefined): Date | null {
   return Number.isNaN(d.getTime()) ? null : d
 }
 
+
+/**
+ * generationsReset stores the START of the current usage period (set to
+ * "now" on rollover), so the next reset is one month after it — rolled
+ * forward if that date has already passed.
+ */
+function nextResetDate(value: Date | string | null | undefined): Date | null {
+  const start = toDate(value)
+  if (!start) return null
+  const next = new Date(start)
+  next.setMonth(next.getMonth() + 1)
+  const now = new Date()
+  while (next <= now) next.setMonth(next.getMonth() + 1)
+  return next
+}
+
 /** Full usage snapshot for a user record. Pure — no I/O. */
 export function getUsage(user: UsageSource): Usage {
   const plan = safePlan(user.plan)
@@ -66,7 +82,7 @@ export function getUsage(user: UsageSource): Usage {
     remaining,
     usedPercent,
     hasCredits: unlimited || used < allowance,
-    resetDate: toDate(user.generationsReset),
+    resetDate: nextResetDate(user.generationsReset),
     periodEnd: toDate(user.stripeCurrentPeriodEnd),
   }
 }

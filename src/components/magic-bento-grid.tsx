@@ -34,10 +34,10 @@ export function MagicBentoGrid({
       gap={gap}
       radius={20}
       theme={resolvedTheme === "dark" ? "dark" : "light"}
-      glowColor="#C75B26"
+      glowColor={resolvedTheme === "dark" ? "#E67E45" : "#B44E1F"}
       enableBorderGlow
       enableSpotlight
-      spotlightRadius={320}
+      spotlightRadius={400}
       enableStars={enableStars}
       particleCount={14}
       enableTilt={false}

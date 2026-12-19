@@ -177,7 +177,7 @@ export default function SettingsPage() {
               <p className="text-sm text-muted-foreground">
                 {me.generationsUsed} generations used this period · {me.totalGenerations} in total
                 {me.generationsReset
-                  ? ` · usage resets ${new Date(me.generationsReset).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}`
+                  ? ` · usage resets ${nextResetLabel(me.generationsReset)}`
                   : ""}
                 .
               </p>
@@ -295,4 +295,12 @@ export default function SettingsPage() {
       </Card>
     </div>
   )
+}
+
+function nextResetLabel(periodStart: string): string {
+  const next = new Date(periodStart)
+  next.setMonth(next.getMonth() + 1)
+  const now = new Date()
+  while (next <= now) next.setMonth(next.getMonth() + 1)
+  return next.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })
 }

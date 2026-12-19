@@ -48,7 +48,7 @@ export function Pricing() {
         <div className="max-w-5xl mx-auto">
           <MagicBentoGrid
             columns={3}
-            rowHeight={560}
+            rowHeight={700}
             gap={24}
             items={plans.map((plan) => {
             const config = PLAN_CONFIG[plan]

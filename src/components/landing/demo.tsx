@@ -17,7 +17,7 @@ const demoCategories = [
     id: "studio",
     label: "Clean Studio",
     prompt: "professional product photography, clean white studio background, soft even lighting, subtle shadows",
-    image: "https://images.unsplash.com/photo-1581594744767-1d6c9f43af62?w=800",
+    image: "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=800",
   },
   {
     id: "lifestyle",

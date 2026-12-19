@@ -143,9 +143,15 @@ export default async function DashboardPage() {
         columns={4}
         rowHeight={130}
         items={stats.map((stat) => ({
-          title: stat.name,
-          icon: <stat.icon className={`h-5 w-5 ${stat.color}`} />,
-          content: <div className="text-3xl font-bold">{stat.value}</div>,
+          content: (
+            <div className="flex h-full flex-col justify-between p-1">
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-medium text-muted-foreground">{stat.name}</span>
+                <stat.icon className={`h-5 w-5 ${stat.color}`} />
+              </div>
+              <div className="text-3xl font-bold">{stat.value}</div>
+            </div>
+          ),
         }))}
       />
 
