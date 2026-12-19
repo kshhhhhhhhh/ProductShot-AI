@@ -202,3 +202,33 @@
     0 12px 28px -10px hsl(20 90% 40% / 0.7),
     0 0 26px -4px hsl(26 98% 58% / 0.75);
 }
+
+/* Electric border for pricing plans */
+@property --electric-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+.electric-frame {
+  position: relative;
+  border-radius: 26px;
+  padding: 3px;
+  background:
+    conic-gradient(from var(--electric-angle),
+      #ff6a00, #ffb347 12%, #ff4d00 24%, #ff8a3d 38%,
+      #ff6a00 52%, #ffd29b 64%, #ff4d00 78%, #ff8a3d 90%, #ff6a00);
+  animation: electric-spin 3.2s linear infinite;
+  box-shadow:
+    0 0 18px -2px rgba(255, 106, 0, 0.75),
+    0 0 42px -8px rgba(255, 77, 0, 0.55);
+}
+.electric-frame-pro {
+  padding: 4px;
+  animation-duration: 1.8s;
+  box-shadow:
+    0 0 26px -2px rgba(255, 106, 0, 0.95),
+    0 0 64px -8px rgba(255, 77, 0, 0.75);
+}
+@keyframes electric-spin {
+  to { --electric-angle: 360deg; }
+}
