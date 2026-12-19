@@ -85,7 +85,7 @@ export function Pricing() {
                     </span>
                   </div>
                 )}
-                <CardHeader className="text-center">
+                <CardHeader className={`text-center ${isPro ? "pt-12" : ""}`}>
                   <CardTitle>{config.name}</CardTitle>
                   <CardDescription>
                     {isFree
