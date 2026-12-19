@@ -68,7 +68,7 @@ export function Pricing() {
                 intensity={isPro ? 2.4 : 1.8}
                 thickness={isPro ? 5 : 4}
                 borderRadius={24}
-                className="h-full [&_canvas]:[filter:saturate(4)_brightness(0.82)_contrast(1.15)]"
+                className="h-full [&_canvas]:[filter:saturate(3.2)_hue-rotate(-22deg)_brightness(0.8)_contrast(1.2)]"
                 style={{ height: "100%" }}
               >
               <Card key={plan} className={`relative h-full rounded-3xl border-2 text-[#241611] shadow-[0_0_28px_-6px_rgba(255,106,0,0.65)] ${isPro ? "border-[#FF6A00] bg-[#FFF3E6]" : "border-[#E85D10]/70 bg-white/85"}`}>
