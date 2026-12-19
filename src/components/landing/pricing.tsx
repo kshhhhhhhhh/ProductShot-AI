@@ -61,17 +61,20 @@ export function Pricing() {
             return {
               content: (
               <ElectricBorder
-                color={isPro ? "#FF7A1A" : "#C75B26"}
-                glowColor="#E67E45"
+                color={isPro ? "#FF6A00" : "#E85D10"}
+                glowColor="#FF8A3D"
                 speed={isPro ? 1.4 : 0.9}
-                chaos={isPro ? 0.14 : 0.08}
+                chaos={isPro ? 0.3 : 0.2}
+                intensity={isPro ? 2.4 : 1.8}
+                thickness={isPro ? 5 : 4}
+                theme="light"
                 borderRadius={24}
                 className="h-full"
                 style={{ height: "100%" }}
               >
-              <Card key={plan} className={`relative h-full border-0 bg-transparent shadow-none ${isPro ? "" : ""}`}>
+              <Card key={plan} className={`relative h-full rounded-3xl border-2 text-[#241611] shadow-[0_0_28px_-6px_rgba(255,106,0,0.65)] ${isPro ? "border-[#FF6A00] bg-[#FFF3E6]" : "border-[#E85D10]/70 bg-white/85"}`}>
                 {isPro && (
-                  <div className="absolute -top-3 left-1/2 -translate-x-1/2">
+                  <div className="absolute -top-3 left-1/2 z-20 -translate-x-1/2">
                     <span className="bg-primary text-primary-foreground text-xs font-medium px-3 py-1 rounded-full">
                       Most Popular
                     </span>

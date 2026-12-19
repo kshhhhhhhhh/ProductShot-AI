@@ -8,13 +8,13 @@ import MagnetLines from "@/components/magnet-lines"
 export function Hero() {
   return (
     <section className="relative overflow-hidden py-20 lg:py-32">
-      <div aria-hidden className="absolute inset-0 opacity-50">
+      <div aria-hidden className="absolute inset-0 opacity-90">
         <MagnetLines
-          rows={14}
-          columns={30}
-          spacing={42}
-          lineWidth={3}
-          lineHeight={22}
+          rows={18}
+          columns={40}
+          spacing={34}
+          lineWidth={3.5}
+          lineHeight={24}
           baseAngle={-18}
           lineColor="#C75B26"
           accentColor="#E67E45"
