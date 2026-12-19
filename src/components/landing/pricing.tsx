@@ -8,6 +8,7 @@ import { Check } from "lucide-react"
 import { PLAN_CONFIG, type PlanType } from "@/lib/stripe"
 import { CheckoutButton } from "@/components/billing/checkout-button"
 import { MagicBentoGrid } from "@/components/magic-bento-grid"
+import ElectricBorder from "@/components/electric-border"
 
 const plans: PlanType[] = ["FREE", "PRO", "BUSINESS"]
 
@@ -59,6 +60,15 @@ export function Pricing() {
 
             return {
               content: (
+              <ElectricBorder
+                color={isPro ? "#FF7A1A" : "#C75B26"}
+                glowColor="#E67E45"
+                speed={isPro ? 1.4 : 0.9}
+                chaos={isPro ? 0.14 : 0.08}
+                borderRadius={24}
+                className="h-full"
+                style={{ height: "100%" }}
+              >
               <Card key={plan} className={`relative h-full border-0 bg-transparent shadow-none ${isPro ? "" : ""}`}>
                 {isPro && (
                   <div className="absolute -top-3 left-1/2 -translate-x-1/2">
@@ -146,6 +156,7 @@ export function Pricing() {
                   )}
                 </CardFooter>
               </Card>
+              </ElectricBorder>
               ),
             }
           })}
