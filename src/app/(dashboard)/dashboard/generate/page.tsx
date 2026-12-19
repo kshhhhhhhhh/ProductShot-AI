@@ -1469,6 +1469,7 @@ export default function GeneratePage() {
                   title: `Result ${index + 1}`,
                   image: src,
                   alt: `Generated result ${index + 1}`,
+                  imageScale: 1.45,
                   background: index % 2 === 0 ? "#F6F1EA" : "#141110",
                   color: index % 2 === 0 ? "#1C1712" : "#F6F1EA",
                 }))}
