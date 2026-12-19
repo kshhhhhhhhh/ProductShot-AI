@@ -61,7 +61,7 @@ export function DashboardNavLinks({
             : pathname === item.href || pathname.startsWith(item.href + "/")
         return (
           <GlassSurface
-            renderer="svg"
+            renderer="svg" mixBlendMode="normal"
             key={item.name}
             width="100%"
             height={50}
