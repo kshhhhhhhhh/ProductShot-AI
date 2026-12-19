@@ -61,8 +61,8 @@ export function Pricing() {
             return {
               content: (
               <ElectricBorder
-                color="#FF5A00"
-                glowColor="#FF7A1A"
+                color="#FF8A3D"
+                glowColor="#FFA25E"
                 speed={isPro ? 1.8 : 1.2}
                 chaos={0.6}
                 spread={0.22}
@@ -71,7 +71,7 @@ export function Pricing() {
                 strands={3}
                 arcs={10}
                 flicker={0.6}
-                intensity={1.15}
+                intensity={1.5}
                 glow={0.7}
                 borderRadius={24}
                 className="h-full"

@@ -491,7 +491,7 @@ const ElectricBorder = ({
 
   const base = parseColor(color);
   const settings: Settings = {
-    core: base,
+    core: base.map(channel => channel + (1 - channel) * 0.35),
     glowColor: glowColor ? parseColor(glowColor) : base,
     speed: Math.max(0, speed),
     chaos: clamp(chaos, 0, 2),
