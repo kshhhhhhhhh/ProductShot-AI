@@ -66,6 +66,7 @@ export function isEncryptionConfigured(): boolean {
 /** Keys for which the panel offers a real server-side verification call. */
 export const TESTABLE_API_KEYS: ReadonlySet<string> = new Set([
   "GEMINI_API_KEY",
+  "CLOUDFLARE_API_TOKEN",
   "REPLICATE_API_TOKEN",
   "STRIPE_SECRET_KEY",
 ]);

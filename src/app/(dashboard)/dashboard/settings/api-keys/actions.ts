@@ -148,7 +148,7 @@ export async function testApiKey(env: string): Promise<TestKeyResult> {
   if (!isSupportedKey(env)) {
     return { ok: false, checked: false, message: "Unknown key." };
   }
-  if (env !== "REPLICATE_API_TOKEN" && env !== "STRIPE_SECRET_KEY" && env !== "GEMINI_API_KEY") {
+  if (env !== "REPLICATE_API_TOKEN" && env !== "STRIPE_SECRET_KEY" && env !== "GEMINI_API_KEY" && env !== "CLOUDFLARE_API_TOKEN") {
     return {
       ok: false,
       checked: false,
@@ -196,6 +196,44 @@ export async function testApiKey(env: string): Promise<TestKeyResult> {
         ok: false,
         checked: true,
         message: "Could not reach Replicate — check your connection and try again.",
+      };
+    }
+  }
+
+  if (env === "CLOUDFLARE_API_TOKEN") {
+    try {
+      const response = await fetch(
+        "https://api.cloudflare.com/client/v4/user/tokens/verify",
+        {
+          headers: { Authorization: `Bearer ${value}` },
+          signal: AbortSignal.timeout(15000),
+        }
+      );
+      const data = (await response.json().catch(() => ({}))) as {
+        success?: boolean;
+        result?: { status?: string };
+      };
+      if (response.ok && data.success && data.result?.status === "active") {
+        const accountId = await getApiKey("CLOUDFLARE_ACCOUNT_ID");
+        return {
+          ok: true,
+          checked: true,
+          message: accountId
+            ? "Cloudflare accepted the token and it is active. Account ID is also set — the free FLUX engine is ready."
+            : "Cloudflare accepted the token and it is active. Now also save your Cloudflare account ID above — the engine needs both.",
+        };
+      }
+      return {
+        ok: false,
+        checked: true,
+        message:
+          "Cloudflare rejected the token — it is invalid, expired, or missing Workers AI permission.",
+      };
+    } catch {
+      return {
+        ok: false,
+        checked: true,
+        message: "Could not reach Cloudflare — check your connection and try again.",
       };
     }
   }

@@ -27,6 +27,16 @@ export const SUPPORTED_API_KEYS: ApiKeyDef[] = [
     hint: "Enables the Gemini Nano Banana 3 engine — re-shoots your uploaded product photo in a new scene (about $0.05/image at 2K). Create one at aistudio.google.com → API keys; billing must be enabled on the project (no free API tier for image generation).",
   },
   {
+    env: "CLOUDFLARE_ACCOUNT_ID",
+    label: "Cloudflare account ID",
+    hint: "Enables the free Cloudflare FLUX engine (with the API token below). From the Cloudflare dashboard home page, right sidebar, or Workers & Pages overview. Free account, no card needed.",
+  },
+  {
+    env: "CLOUDFLARE_API_TOKEN",
+    label: "Cloudflare API token (Workers AI)",
+    hint: "API token with Workers AI permission. Create at dash.cloudflare.com → My Profile → API Tokens → Create Token. Free tier: about 90 photo edits/day, no watermark.",
+  },
+  {
     env: "REPLICATE_API_TOKEN",
     label: "Replicate API token",
     hint: "Enables the fast FLUX Schnell image engine. Create one at replicate.com → API tokens (billing must be enabled).",
