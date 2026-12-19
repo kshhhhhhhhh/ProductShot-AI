@@ -3,6 +3,7 @@
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { cn } from "@/lib/utils"
+import GlassSurface from "@/components/glass-surface"
 import {
   LayoutDashboard,
   Image,
@@ -59,21 +60,36 @@ export function DashboardNavLinks({
             ? pathname === item.href
             : pathname === item.href || pathname.startsWith(item.href + "/")
         return (
-          <Link
+          <GlassSurface
             key={item.name}
-            href={item.href}
-            onClick={onNavigate}
-            aria-current={isActive ? "page" : undefined}
-            className={cn(
-              "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
-              isActive
-                ? "bg-primary text-primary-foreground"
-                : "text-muted-foreground hover:bg-accent hover:text-accent-foreground"
-            )}
+            width="100%"
+            height={50}
+            borderRadius={16}
+            backgroundOpacity={isActive ? 0.45 : 0.08}
+            saturation={1.9}
+            blur={4}
+            displace={5}
+            distortionScale={-240}
+            brightness={isActive ? 72 : 60}
+            opacity={0.85}
+            borderWidth={0.16}
+            className="mb-2.5 transition-transform duration-200 hover:scale-[1.03]"
           >
-            <item.icon className="h-5 w-5 shrink-0" aria-hidden="true" />
-            {item.name}
-          </Link>
+            <Link
+              href={item.href}
+              onClick={onNavigate}
+              aria-current={isActive ? "page" : undefined}
+              className={cn(
+                "flex h-full w-full items-center gap-3 px-4 text-sm font-semibold transition-colors",
+                isActive
+                  ? "text-primary"
+                  : "text-foreground/80 hover:text-primary"
+              )}
+            >
+              <item.icon className="h-5 w-5 shrink-0" aria-hidden="true" />
+              {item.name}
+            </Link>
+          </GlassSurface>
         )
       })}
     </>

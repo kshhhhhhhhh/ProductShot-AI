@@ -12,9 +12,9 @@ export function Sidebar({ showApiKeys = false }: { showApiKeys?: boolean }) {
 
   return (
     <aside className="fixed left-3 top-3 z-40 hidden lg:block">
-      <GlassSurface width={256} height="calc(100vh - 24px)" borderRadius={24} backgroundOpacity={0.55} saturation={1.4} blur={12}>
+      <GlassSurface width={256} height="calc(100vh - 24px)" borderRadius={24} backgroundOpacity={0.12} saturation={1.9} blur={5} displace={7} distortionScale={-280} brightness={62} opacity={0.82} borderWidth={0.14}>
       <div className="flex h-full flex-col">
-        <div className="flex h-16 items-center justify-center border-b">
+        <div className="flex h-16 items-center justify-center">
           <Link href="/dashboard" className="flex items-center gap-2 font-bold text-xl text-primary">
             <span className="relative flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
               <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -29,15 +29,17 @@ export function Sidebar({ showApiKeys = false }: { showApiKeys?: boolean }) {
           <DashboardNavLinks showApiKeys={showApiKeys} />
         </nav>
 
-        <div className="border-t p-4">
-          <Button
-            variant="ghost"
-            className="w-full justify-start gap-3 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-            onClick={() => signOut()}
-          >
-            <LogOut className="h-5 w-5" />
-            Sign Out
-          </Button>
+        <div className="p-4">
+          <GlassSurface width="100%" height={50} borderRadius={16} backgroundOpacity={0.08} saturation={1.9} blur={4} displace={5} distortionScale={-240} brightness={60} opacity={0.85} borderWidth={0.16} className="transition-transform duration-200 hover:scale-[1.03]">
+            <Button
+              variant="ghost"
+              className="h-full w-full justify-start gap-3 px-4 font-semibold text-foreground/80 hover:bg-transparent hover:text-destructive"
+              onClick={() => signOut()}
+            >
+              <LogOut className="h-5 w-5" />
+              Sign Out
+            </Button>
+          </GlassSurface>
         </div>
       </div>
       </GlassSurface>
