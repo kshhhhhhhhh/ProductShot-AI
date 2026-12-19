@@ -17,25 +17,25 @@ const demoCategories = [
     id: "studio",
     label: "Clean Studio",
     prompt: "professional product photography, clean white studio background, soft even lighting, subtle shadows",
-    image: "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=800",
+    image: "/demo/watch.jpg",
   },
   {
     id: "lifestyle",
     label: "Lifestyle",
     prompt: "lifestyle product photography, natural home setting, warm ambient lighting, cozy atmosphere",
-    image: "https://images.unsplash.com/photo-1556909114-f6e7ad7d3136?w=800",
+    image: "/demo/sneakers.jpg",
   },
   {
     id: "outdoor",
     label: "Outdoor",
     prompt: "outdoor product photography, natural sunlight, beautiful bokeh background, golden hour lighting",
-    image: "https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=800",
+    image: "/demo/earbuds.jpg",
   },
   {
     id: "dark",
     label: "Dark Moody",
     prompt: "dark moody product photography, dramatic rim lighting, black background, luxury premium feel",
-    image: "https://images.unsplash.com/photo-1483985988355-763728e1935b?w=800",
+    image: "/demo/perfume.jpg",
   },
 ]
 
