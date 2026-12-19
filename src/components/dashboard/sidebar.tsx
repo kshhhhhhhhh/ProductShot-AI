@@ -31,6 +31,7 @@ export function Sidebar({ showApiKeys = false }: { showApiKeys?: boolean }) {
         <div className="p-4">
           <div className="liquid-glass-slate h-[50px] rounded-2xl transition-transform duration-200 hover:scale-[1.03]">
             <Button
+              magnetLines={false}
               variant="ghost"
               className="h-full w-full justify-start gap-3 px-4 font-semibold text-foreground/80 hover:bg-transparent hover:text-destructive"
               onClick={() => signOut()}

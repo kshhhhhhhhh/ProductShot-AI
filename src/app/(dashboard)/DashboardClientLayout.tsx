@@ -48,6 +48,7 @@ export function DashboardClientLayout({
                   ProductShot AI
                 </Link>
                 <Button
+                  magnetLines={false}
                   variant="ghost"
                   size="icon"
                   onClick={() => setMobileNavOpen(false)}
@@ -64,6 +65,7 @@ export function DashboardClientLayout({
               </nav>
               <div className="border-t p-4">
                 <Button
+                  magnetLines={false}
                   variant="ghost"
                   className="w-full justify-start gap-3 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
                   onClick={() => signOut()}

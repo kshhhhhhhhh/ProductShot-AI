@@ -1,10 +1,13 @@
+"use client"
+
 import * as React from "react"
 import { Slot } from "@radix-ui/react-slot"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/lib/utils"
+import MagnetLines from "@/components/magnet-lines"
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center whitespace-nowrap rounded-full text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50",
+  "relative inline-flex items-center justify-center whitespace-nowrap rounded-full text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 overflow-hidden",
   {
     variants: {
       variant: {
@@ -34,17 +37,47 @@ export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement>,
     VariantProps<typeof buttonVariants> {
   asChild?: boolean
+  /** Magnet Lines animated background (default on; off for left panel). */
+  magnetLines?: boolean
 }
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, asChild = false, ...props }, ref) => {
+  ({ className, variant, size, asChild = false, magnetLines = true, children, ...props }, ref) => {
     const Comp = asChild ? Slot : "button"
+    const showMagnet = magnetLines && !asChild && variant !== "link"
+    const onDark = variant === "default" || variant === "destructive"
     return (
       <Comp
         className={cn(buttonVariants({ variant, size, className }))}
         ref={ref}
         {...props}
-      />
+      >
+        {showMagnet ? (
+          <>
+            <span aria-hidden className="pointer-events-none absolute inset-0 opacity-45">
+              <MagnetLines
+                rows={3}
+                columns={10}
+                spacing={14}
+                lineWidth={2}
+                lineHeight={9}
+                baseAngle={-18}
+                lineColor={onDark ? "#FFE3C2" : "#C75B26"}
+                accentColor={onDark ? "#FFFFFF" : "#E67E45"}
+                radius={90}
+                clickPulse
+                intro={false}
+                style={{ width: "100%", height: "100%" }}
+              />
+            </span>
+            <span className="relative z-10 inline-flex items-center justify-center gap-2">
+              {children}
+            </span>
+          </>
+        ) : (
+          children
+        )}
+      </Comp>
     )
   }
 )
