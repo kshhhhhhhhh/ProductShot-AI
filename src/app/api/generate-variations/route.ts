@@ -17,6 +17,7 @@
 import { auth } from "@clerk/nextjs/server"
 import { NextResponse } from "next/server"
 import { prisma } from "@/lib/db"
+import { isOwner } from "@/lib/admin"
 import { getApiKey } from "@/lib/apiKeys"
 import {
   getReplicateClient,
@@ -105,11 +106,12 @@ export async function POST(request: Request) {
   const currentUser = await rolloverIfNeeded(user)
   // Clamp the set to the remaining FREE allowance instead of letting
   // the charge overshoot the cap (e.g. 9/10 used → at most 1 image).
+  const owner = await isOwner()
   const remainingAllowance =
-    currentUser.plan === "FREE"
+    currentUser.plan === "FREE" && !owner
       ? Math.max(0, FREE_MONTHLY_GENERATIONS - currentUser.generationsUsed)
       : countRequested
-  if (currentUser.plan === "FREE" && remainingAllowance <= 0) {
+  if (currentUser.plan === "FREE" && !owner && remainingAllowance <= 0) {
     return NextResponse.json(
       {
         error: `Free plan limit reached — ${FREE_MONTHLY_GENERATIONS} generations per month (${currentUser.generationsUsed} used). Upgrade for more.`,
@@ -120,7 +122,7 @@ export async function POST(request: Request) {
     )
   }
   const count =
-    currentUser.plan === "FREE"
+    currentUser.plan === "FREE" && !owner
       ? Math.min(countRequested, remainingAllowance)
       : countRequested
 

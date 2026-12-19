@@ -34,6 +34,7 @@
 import { auth } from "@clerk/nextjs/server"
 import { NextResponse } from "next/server"
 import { prisma } from "@/lib/db"
+import { isOwner } from "@/lib/admin"
 import { getApiKey } from "@/lib/apiKeys"
 import { getReplicateClient, generateProductPhotos, SDXL_MAX_OUTPUTS_PER_CALL } from "@/lib/replicate"
 import { getUtapi } from "@/lib/uploadthing"
@@ -82,6 +83,7 @@ export async function POST(request: Request) {
   const currentUser = await rolloverIfNeeded(user)
   if (
     currentUser.plan === "FREE" &&
+    !(await isOwner()) &&
     currentUser.generationsUsed >= FREE_MONTHLY_GENERATIONS
   ) {
     return NextResponse.json(

@@ -23,6 +23,7 @@ import { auth } from "@clerk/nextjs/server"
 import { getApiKey, getApiKeyStatus } from "@/lib/apiKeys"
 import { generateGeminiImages } from "@/lib/gemini"
 import { prisma } from "@/lib/db"
+import { isOwner } from "@/lib/admin"
 import { PLAN_CONFIG } from "@/lib/stripe"
 
 export const runtime = "nodejs"
@@ -114,7 +115,7 @@ export async function POST(request: Request) {
       const user = await prisma.user.findUnique({ where: { clerkId } })
       if (user) {
         const current = await rolloverIfNeeded(user)
-        if (current.plan === "FREE") {
+        if (current.plan === "FREE" && !(await isOwner())) {
           const remaining = FREE_MONTHLY_GENERATIONS - current.generationsUsed
           if (remaining <= 0) {
             return NextResponse.json(
