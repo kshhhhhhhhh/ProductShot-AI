@@ -129,6 +129,30 @@ export async function generateCloudflareImages(options: {
   const urls = settled
     .filter((r): r is PromiseFulfilledResult<string> => r.status === "fulfilled")
     .map((r) => r.value);
+
+  // Cloudflare capacity limits can drop some parallel calls (429 code
+  // 3040). Retry the shortfall once, sequentially with a short pause,
+  // unless the failure is quota/auth (retrying cannot help there).
+  const firstFailure = settled.find(
+    (r): r is PromiseRejectedResult => r.status === "rejected"
+  );
+  const failureText =
+    firstFailure?.reason instanceof Error ? firstFailure.reason.message : "";
+  const retryable =
+    urls.length < count &&
+    !/quota for today|rejected the API token/i.test(failureText);
+  if (retryable) {
+    for (let missing = count - urls.length; missing > 0; missing--) {
+      await new Promise((resolve) => setTimeout(resolve, 4000));
+      try {
+        urls.push(
+          await generateOne(accountId, apiToken, prompt, image, aspectRatio)
+        );
+      } catch {
+        break;
+      }
+    }
+  }
   if (urls.length === 0) {
     const first = settled.find(
       (r): r is PromiseRejectedResult => r.status === "rejected"
