@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next"
-import { Archivo } from "next/font/google"
+import { Archivo, Bricolage_Grotesque } from "next/font/google"
 import "./globals.css"
 import { ClerkProvider } from "@clerk/nextjs"
 import { ThemeProvider } from "next-themes"
@@ -7,6 +7,7 @@ import { Toaster } from "@/components/ui/toaster"
 import { DitherBackground } from "@/components/dither-background"
 
 const archivo = Archivo({ subsets: ["latin"], weight: ["400", "500", "600", "700", "800", "900"], variable: "--font-archivo" })
+const bricolage = Bricolage_Grotesque({ subsets: ["latin"], weight: ["500", "600", "700", "800"], variable: "--font-display" })
 
 export const metadata: Metadata = {
   title: "ProductShot AI - Professional Product Photos with AI",
@@ -63,7 +64,7 @@ export default function RootLayout({
 
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className={`${archivo.variable} font-sans antialiased`}>
+      <body className={`${archivo.variable} ${bricolage.variable} font-sans antialiased`}>
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
           {clerkPublishableKey ? (
             <ClerkProvider publishableKey={clerkPublishableKey}>{app}</ClerkProvider>

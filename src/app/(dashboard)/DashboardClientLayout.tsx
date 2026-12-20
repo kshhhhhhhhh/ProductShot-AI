@@ -43,7 +43,7 @@ export function DashboardClientLayout({
                 <Link
                   href="/dashboard"
                   onClick={() => setMobileNavOpen(false)}
-                  className="flex items-center gap-2 font-bold text-xl text-primary"
+                  className="flex items-center gap-2 font-display font-extrabold tracking-tight text-[22px] bg-gradient-to-r from-[#a84a1d] via-[#c75b26] to-[#e67e45] bg-clip-text text-transparent"
                 >
                   <img src="/logo.png" alt="ProductShot AI logo" className="h-9 w-9 rounded-lg" />
                   ProductShot AI

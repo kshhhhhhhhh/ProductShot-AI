@@ -14,7 +14,7 @@ export function Sidebar({ showApiKeys = false }: { showApiKeys?: boolean }) {
       <div className="liquid-glass h-[calc(100vh-24px)] w-64 overflow-hidden rounded-3xl">
       <div className="flex h-full flex-col">
         <div className="flex h-16 items-center justify-center">
-          <Link href="/dashboard" className="flex items-center gap-2 font-bold text-xl text-primary">
+          <Link href="/dashboard" className="flex items-center gap-2 font-display font-extrabold tracking-tight text-[22px] bg-gradient-to-r from-[#a84a1d] via-[#c75b26] to-[#e67e45] bg-clip-text text-transparent">
             <img src="/logo.png" alt="ProductShot AI logo" className="h-9 w-9 rounded-lg" />
             ProductShot AI
           </Link>

@@ -18,6 +18,7 @@ const config: Config = {
     extend: {
       fontFamily: {
         sans: ["var(--font-archivo)", "system-ui", "sans-serif"],
+        display: ["var(--font-display)", "var(--font-archivo)", "sans-serif"],
       },
       colors: {
         border: "hsl(var(--border))",
