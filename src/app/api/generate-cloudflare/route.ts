@@ -180,7 +180,7 @@ export async function POST(request: Request) {
                 usedPhoto: Boolean(image),
               },
               inputImageUrl: "",
-              outputImageUrls: [],
+              outputImageUrls: urls,
               status: "COMPLETED",
               creditsUsed: urls.length,
               completedAt: new Date(),

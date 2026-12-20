@@ -914,21 +914,30 @@ export default function GeneratePage() {
 
   const handleDownload = async (url: string) => {
     try {
-      // Replicate/Unsplash URLs are cross-origin, so the download
-      // attribute on a plain link is ignored — fetch a blob first.
-      const response = await fetch(url)
-      if (!response.ok) throw new Error("Download failed")
-      const blob = await response.blob()
+      let blob: Blob
+      if (url.startsWith("data:")) {
+        const [meta, base64] = url.split(",", 2)
+        const mime = /data:([^;]+)/.exec(meta)?.[1] ?? "image/png"
+        const bytes = atob(base64)
+        const arr = new Uint8Array(bytes.length)
+        for (let i = 0; i < bytes.length; i++) arr[i] = bytes.charCodeAt(i)
+        blob = new Blob([arr], { type: mime })
+      } else {
+        const response = await fetch(url)
+        if (!response.ok) throw new Error("Download failed")
+        blob = await response.blob()
+      }
+      const ext = blob.type.includes("jpeg") ? "jpg" : blob.type.includes("webp") ? "webp" : "png"
       const objectUrl = URL.createObjectURL(blob)
       const a = document.createElement("a")
       a.href = objectUrl
-      a.download = `productshot-${Date.now()}.png`
+      a.download = `productshot-${Date.now()}.${ext}`
       document.body.appendChild(a)
       a.click()
       a.remove()
-      URL.revokeObjectURL(objectUrl)
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 4000)
+      toast({ title: "Downloaded!", description: "Image saved to your device" })
     } catch {
-      // If the host blocks cross-origin fetch, open the image instead.
       window.open(url, "_blank", "noopener,noreferrer")
     }
   }
