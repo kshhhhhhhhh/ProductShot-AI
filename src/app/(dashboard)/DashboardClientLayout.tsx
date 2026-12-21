@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import { usePathname } from "next/navigation"
 import Link from "next/link"
 import { X, LogOut } from "lucide-react"
 import { Sidebar } from "@/components/dashboard/sidebar"
@@ -18,6 +19,7 @@ export function DashboardClientLayout({
   isOwner?: boolean
 }) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
+  const pathname = usePathname()
   const { signOut } = useAuth()
 
   return (
@@ -27,7 +29,9 @@ export function DashboardClientLayout({
       <Sidebar showApiKeys={isOwner} />
       <div className="relative lg:pl-[280px]">
         <Header onMenuClick={() => setMobileNavOpen(true)} />
-        <main className="p-4 lg:p-8">{children}</main>
+        <main className="p-4 lg:p-8">
+          <div key={pathname} className="page-enter">{children}</div>
+        </main>
       </div>
 
       {mobileNavOpen && (

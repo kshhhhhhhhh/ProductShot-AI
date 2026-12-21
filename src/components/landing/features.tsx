@@ -76,7 +76,7 @@ export function Features() {
                   gap={0}
                   columns={1}
                   roundness={0.55}
-                  refraction={0.8}
+                  refraction={0.45}
                   bevel={0.6}
                   frost={0.2}
                   shine={0.85}

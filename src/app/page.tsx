@@ -7,7 +7,7 @@ import { SiteFooter } from "@/components/landing/site-footer"
 
 export default function HomePage() {
   return (
-    <main className="min-h-screen">
+    <main className="page-enter min-h-screen">
       <SiteNav />
       <Hero />
       <Demo />

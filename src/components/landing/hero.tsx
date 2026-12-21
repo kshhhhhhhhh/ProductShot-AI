@@ -31,7 +31,6 @@ export function Hero() {
               falloff="gaussian"
               smoothing={0.18}
               scale={1.05}
-              idleWave
             />
             <br />
             <VariableProximity
@@ -45,7 +44,6 @@ export function Hero() {
               fromColor="#C75B26"
               toColor="#F08A4B"
               scale={1.05}
-              idleWave
             />
           </h1>
           <p className="mb-8 text-lg text-muted-foreground max-w-2xl mx-auto">

@@ -68,8 +68,8 @@ export function Pricing() {
                 spread={0.22}
                 offset={1}
                 thickness={2.5}
-                strands={3}
-                arcs={10}
+                strands={2}
+                arcs={6}
                 flicker={0.6}
                 intensity={1.9}
                 glow={0.35}

@@ -82,7 +82,7 @@ interface Pulse {
 const ARCS = 4;
 const PULSES = 3;
 const MARGIN = 64;
-const PIXEL_BUDGET = 3e6;
+const PIXEL_BUDGET = 1.2e6;
 const SURGE_SPEED = 560;
 const HALF_PI = Math.PI / 2;
 

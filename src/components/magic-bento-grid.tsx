@@ -15,7 +15,7 @@ export function MagicBentoGrid({
   columns = 4,
   rowHeight = 200,
   gap = 16,
-  enableStars = true,
+  enableStars = false,
   className,
 }: {
   items: MagicBentoItem[]
@@ -37,9 +37,9 @@ export function MagicBentoGrid({
       glowColor={resolvedTheme === "dark" ? "#E67E45" : "#B44E1F"}
       enableBorderGlow
       enableSpotlight
-      spotlightRadius={400}
+      spotlightRadius={320}
       enableStars={enableStars}
-      particleCount={14}
+      particleCount={8}
       enableTilt={false}
       enableMagnetism={false}
       clickEffect

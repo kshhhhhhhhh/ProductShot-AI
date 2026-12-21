@@ -556,9 +556,17 @@ const Dither = ({
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     };
 
+    let lastFrame = 0;
     const frame = (now: number) => {
       raf = 0;
       if (!visible || document.hidden) return;
+      // Cap at ~30fps: this is a slow background wave, and rendering
+      // it at 60fps full-screen is the main source of scroll jank.
+      if (lastFrame && now - lastFrame < 33) {
+        raf = requestAnimationFrame(frame);
+        return;
+      }
+      lastFrame = now;
       const s = settingsRef.current;
       const dt = last ? clamp((now - last) / 1000, 0.0005, 0.05) : 1 / 60;
       last = now;
