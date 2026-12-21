@@ -30,7 +30,6 @@ export function Hero() {
               radius={150}
               falloff="gaussian"
               smoothing={0.18}
-              toColor="#C75B26"
               scale={1.05}
               idleWave
             />
