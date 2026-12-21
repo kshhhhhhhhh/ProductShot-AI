@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { MagicBentoGrid } from "@/components/magic-bento-grid"
 import LiquidDrag from "@/components/liquid-drag"
+import { CrystalLoader } from "@/components/crystal-loader"
 import { toast } from "@/hooks/use-toast"
 import { Image, Sparkles, Loader2, X, Download, Copy } from "lucide-react"
 import { BACKGROUND_STYLES } from "@/lib/replicate"
@@ -1451,6 +1452,18 @@ export default function GeneratePage() {
           </Card>
         </div>
       </div>
+
+      {isGenerating && (
+        <Card>
+          <CardContent className="flex justify-center py-8">
+            <CrystalLoader
+              size={210}
+              label={`Creating your product photos… ${progress}%`}
+              sublabel={generationStatus || "The crystal ball is working its magic — hang tight."}
+            />
+          </CardContent>
+        </Card>
+      )}
 
       {results.length > 0 && (
         <Card ref={resultsRef}>
