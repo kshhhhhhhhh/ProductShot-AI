@@ -46,6 +46,14 @@ export function SiteFooter() {
             © 2026 ProductShot AI. All rights reserved.
           </p>
           <div className="flex items-center gap-6">
+            <a href="https://fazier.com" target="_blank" rel="noopener">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="https://fazier.com/api/v1//public/badges/launch_badges.svg?badge_type=launched&theme=light"
+                alt="Launched on Fazier"
+                className="h-10 w-auto"
+              />
+            </a>
             <a href="mailto:support@productshot.ai" className="text-muted-foreground hover:text-foreground">
               support@productshot.ai
             </a>
