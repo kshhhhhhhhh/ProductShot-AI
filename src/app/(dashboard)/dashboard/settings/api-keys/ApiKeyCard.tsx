@@ -63,12 +63,12 @@ export function ApiKeyCard({
   const disabled = !canSave;
 
   return (
-    <Card>
+    <Card className="flex h-full min-w-0 flex-col">
       <CardHeader className="pb-3">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
             <CardTitle className="text-lg">{summary.label}</CardTitle>
-            <p className="mt-1 font-mono text-xs text-muted-foreground">
+            <p className="mt-1 break-all font-mono text-xs text-muted-foreground">
               {summary.env}
             </p>
           </div>
@@ -81,7 +81,7 @@ export function ApiKeyCard({
         {summary.source === "db" && summary.masked && (
           <p className="text-sm">
             Stored value:{" "}
-            <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">
+            <code className="break-all rounded bg-muted px-1.5 py-0.5 font-mono text-xs">
               {summary.masked}
             </code>{" "}
             <span className="text-muted-foreground">
@@ -129,12 +129,13 @@ export function ApiKeyCard({
                     : "Paste the key — it is stored encrypted, never shown in full"
                 }
                 disabled={disabled || savePending}
-                className="font-mono"
+                className="min-w-0 flex-1 font-mono"
               />
               <Button
                 type="button"
                 variant="outline"
                 size="icon"
+                className="shrink-0"
                 disabled={disabled}
                 onClick={() => setShowValue((v) => !v)}
                 aria-label={showValue ? "Hide value" : "Show value"}
