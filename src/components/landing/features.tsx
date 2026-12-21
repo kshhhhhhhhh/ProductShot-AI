@@ -2,7 +2,10 @@
 
 import { Zap, Image, Palette, Layers, Globe, Cpu, Download, Key } from "lucide-react"
 
+import { useTheme } from "next-themes"
+
 import { MagicBentoGrid } from "@/components/magic-bento-grid"
+import GlassIcons from "@/components/glass-icons"
 
 const features = [
   {
@@ -48,6 +51,7 @@ const features = [
 ]
 
 export function Features() {
+  const { resolvedTheme } = useTheme()
   return (
     <section className="py-20 lg:py-32 bg-muted/30">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
@@ -62,11 +66,46 @@ export function Features() {
         </div>
         <MagicBentoGrid
           columns={4}
-          rowHeight={230}
+          rowHeight={270}
           items={features.map((feature) => ({
-            title: feature.title,
-            description: feature.description,
-            icon: <feature.icon className="h-8 w-8 text-primary" />,
+            content: (
+              <div className="flex h-full flex-col gap-3 p-1">
+                <GlassIcons
+                  theme={resolvedTheme === "dark" ? "dark" : "light"}
+                  size={56}
+                  gap={0}
+                  columns={1}
+                  roundness={0.55}
+                  refraction={0.8}
+                  bevel={0.6}
+                  frost={0.2}
+                  shine={0.85}
+                  plate="tilt"
+                  tilt={30}
+                  hover="lift"
+                  labels="none"
+                  className="!mx-0"
+                  items={[
+                    {
+                      label: feature.title,
+                      color: "#C75B26",
+                      icon: (
+                        <feature.icon
+                          className="h-6 w-6 text-white"
+                          aria-hidden="true"
+                        />
+                      ),
+                    },
+                  ]}
+                />
+                <h3 className="text-[15px] font-semibold leading-5 tracking-[-0.01em]">
+                  {feature.title}
+                </h3>
+                <p className="text-sm leading-relaxed text-muted-foreground">
+                  {feature.description}
+                </p>
+              </div>
+            ),
           }))}
         />
       </div>

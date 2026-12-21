@@ -3,6 +3,7 @@ import Link from "next/link"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { MagicBentoGrid } from "@/components/magic-bento-grid"
+import { GlassIconNav } from "@/components/glass-icon-nav"
 import { Badge } from "@/components/ui/badge"
 import { Sparkles, Image as ImageIcon, TrendingUp, DollarSign } from "lucide-react"
 import { PLAN_LABELS, PLAN_COLORS } from "@/lib/utils"
@@ -138,6 +139,8 @@ export default async function DashboardPage() {
           </Button>
         </Link>
       </div>
+
+      <GlassIconNav />
 
       <MagicBentoGrid
         columns={4}
