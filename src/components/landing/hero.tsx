@@ -12,7 +12,7 @@ export function Hero() {
   return (
     <section ref={heroRef} className="relative overflow-hidden py-20 lg:py-32">
       <div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="mx-auto max-w-4xl text-center">
+        <div className="mx-auto max-w-5xl text-center">
           <div className="mb-6 flex items-center justify-center gap-2 text-sm font-medium text-primary">
             <Sparkles className="h-4 w-4" />
             <span>Upload your product photo</span>
@@ -21,7 +21,7 @@ export function Hero() {
             <span className="h-1.5 w-1.5 rounded-full bg-primary"></span>
             <span>FLUX Schnell — fast, no watermark</span>
           </div>
-          <h1 className="mb-6 font-display text-4xl font-extrabold tracking-tight sm:text-6xl lg:text-7xl">
+          <h1 className="mx-auto mb-6 max-w-5xl font-display text-4xl font-extrabold tracking-tight sm:text-6xl lg:text-7xl">
             <VariableProximity
               label="Professional Product Photos"
               containerRef={heroRef}
