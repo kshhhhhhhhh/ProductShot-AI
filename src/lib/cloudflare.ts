@@ -51,6 +51,9 @@ async function generateOne(
   const dims = ASPECT_DIMENSIONS[aspectRatio] ?? ASPECT_DIMENSIONS["1:1"];
   const form = new FormData();
   form.append("prompt", prompt);
+  // Random seed: identical prompt/photo retries otherwise tend to
+  // reproduce the same flagged output.
+  form.append("seed", String(Math.floor(Math.random() * 2_147_483_647)));
   form.append("width", String(dims.width));
   form.append("height", String(dims.height));
   if (image) {
@@ -95,6 +98,11 @@ async function generateOne(
     }
     if (response.status === 429) {
       throw new Error("Cloudflare is rate-limiting right now — wait a minute and try again.");
+    }
+    if (/flagged/i.test(errorMessage)) {
+      throw new Error(
+        "Cloudflare's safety filter flagged this prompt/photo combination. This is often a false alarm — try rewording the prompt slightly, or use a different photo or engine."
+      );
     }
     throw new Error(
       `Cloudflare generation failed${errorMessage ? `: ${errorMessage}` : ` (HTTP ${response.status})`}`
@@ -142,11 +150,17 @@ export async function generateCloudflareImages(options: {
     urls.length < count &&
     !/quota for today|rejected the API token/i.test(failureText);
   if (retryable) {
+    // A safety-filter flag is often a false alarm on the exact
+    // prompt/photo pairing, so retry once with a softened,
+    // explicitly product-only wording (and a fresh random seed).
+    const retryPrompt = /safety filter flagged/i.test(failureText)
+      ? `professional commercial product photograph, ${prompt}, clean advertising style, product only, no people, family friendly`
+      : prompt;
     for (let missing = count - urls.length; missing > 0; missing--) {
       await new Promise((resolve) => setTimeout(resolve, 4000));
       try {
         urls.push(
-          await generateOne(accountId, apiToken, prompt, image, aspectRatio)
+          await generateOne(accountId, apiToken, retryPrompt, image, aspectRatio)
         );
       } catch {
         break;
