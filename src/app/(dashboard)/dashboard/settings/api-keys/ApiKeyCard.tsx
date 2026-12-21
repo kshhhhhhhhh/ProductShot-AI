@@ -24,12 +24,12 @@ const initialState: AdminActionState | null = null;
 
 function SourceBadge({ source }: { source: AdminKeySummary["source"] }) {
   if (source === "db") {
-    return <Badge variant="success">Set in admin panel</Badge>;
+    return <Badge variant="success" className="shrink-0 whitespace-nowrap">Set in admin panel</Badge>;
   }
   if (source === "env") {
-    return <Badge variant="secondary">Set via environment</Badge>;
+    return <Badge variant="secondary" className="shrink-0 whitespace-nowrap">Set via environment</Badge>;
   }
-  return <Badge variant="outline">Not set</Badge>;
+  return <Badge variant="outline" className="shrink-0 whitespace-nowrap">Not set</Badge>;
 }
 
 export function ApiKeyCard({
@@ -66,7 +66,7 @@ export function ApiKeyCard({
     <Card className="flex h-full min-w-0 flex-col">
       <CardHeader className="pb-3">
         <div className="flex flex-wrap items-start justify-between gap-2">
-          <div>
+          <div className="min-w-0">
             <CardTitle className="text-lg">{summary.label}</CardTitle>
             <p className="mt-1 break-all font-mono text-xs text-muted-foreground">
               {summary.env}
@@ -126,7 +126,7 @@ export function ApiKeyCard({
                 placeholder={
                   summary.isPublic
                     ? "pk_…"
-                    : "Paste the key — it is stored encrypted, never shown in full"
+                    : "Paste the key — stored encrypted"
                 }
                 disabled={disabled || savePending}
                 className="min-w-0 flex-1 font-mono"
